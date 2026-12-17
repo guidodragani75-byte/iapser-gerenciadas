@@ -2857,10 +2857,10 @@
     save(LS_INT, INTENTOS); save(LS_COLA, COLA); recalcular(); render();
   }
 
-  async function sincronizar() {
+  async function sincronizar(forzarPadron) {
     if (!url()) { $('sync').textContent = 'Configurá la URL de la Web App'; return abrirConfig(); }
     try {
-      $('sync').textContent = 'Sincronizando…';
+      $('sync').textContent = forzarPadron ? 'Sincronizando padrón e intentos…' : 'Sincronizando…';
       const r = await (await fetch(url() + '?action=getState')).json();
       if (r.ok) {
         if (typeof r.geminiConfigured === 'boolean') geminiActivo = r.geminiConfigured;
@@ -2871,16 +2871,16 @@
           INTENTOS[id] = Object.values(mapa).sort((a, b) => a.n - b.n);
         });
         save(LS_INT, INTENTOS);
-        if (r.padronUpdatedAt && (!PADRON_LOCAL || !PADRON_LOCAL.ts || r.padronUpdatedAt > PADRON_LOCAL.ts)) {
+        if (forzarPadron || (r.padronUpdatedAt && (!PADRON_LOCAL || !PADRON_LOCAL.ts || r.padronUpdatedAt > PADRON_LOCAL.ts))) {
           try {
             const rp = await (await fetch(url() + '?action=getPadron')).json();
             if (rp && rp.ok && Array.isArray(rp.visitas) && rp.visitas.length) {
-              PADRON_LOCAL = { generado: rp.generado || C.hoyISO(), ts: rp.ts || r.padronUpdatedAt, archivo: 'Google Sheets', visitas: rp.visitas };
+              PADRON_LOCAL = { generado: rp.generado || C.hoyISO(), ts: rp.ts || r.padronUpdatedAt || new Date().toISOString(), archivo: 'Google Sheets', visitas: rp.visitas };
               save(LS_PADRON, PADRON_LOCAL);
             }
           } catch (e2) { /* silencioso si backend anterior no tiene getPadron */ }
         }
-        if (r.abmUpdatedAt && (!ABM_LOCAL || !ABM_LOCAL.ts || r.abmUpdatedAt > ABM_LOCAL.ts)) {
+        if (forzarPadron || (r.abmUpdatedAt && (!ABM_LOCAL || !ABM_LOCAL.ts || r.abmUpdatedAt > ABM_LOCAL.ts))) {
           try {
             const ra = await (await fetch(url() + '?action=getHistorialABM')).json();
             if (ra && ra.ok && Array.isArray(ra.movimientos)) {
