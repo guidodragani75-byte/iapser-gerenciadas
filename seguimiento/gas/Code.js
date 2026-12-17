@@ -18,13 +18,17 @@ var CFG = {
   HOJA_EMERGENTES: 'Visitas emergentes mensuales',
   HOJA_BAJAS: 'Bajas_Historico',
   HOJA_ABM: 'Historial_ABM',
+  HOJA_PREVENTORES: 'Preventores',
+  HOJA_ASIGNACIONES: 'Asignaciones',
   CORTE_RESIDUAL: '2026-10-01',
   CARPETA_PRINCIPAL_ID: '1RDkZA4EIjPxdvBZqPCcgu5k6vnz6eAUq',
   PREFIJO_MES: 'IAPSER_Visitas_',
   MAX_PDF_BYTES: 15 * 1024 * 1024,
-  GEMINI_MODEL: 'gemini-2.5-flash',
+  GEMINI_MODEL: 'gemini-3.5-flash-lite',
   ENCABEZADOS: ['ID Visita', 'Nro Intento', 'Fecha Agendada', 'Fecha Real', 'Resultado', 'Motivo',
                 'Reprograma', 'Adjunto Drive', 'Cargado por', 'Timestamp'],
+  ENCABEZADOS_PREVENTORES: ['ID', 'Nombre', 'Zona', 'Contacto', 'Activo', 'Updated At'],
+  ENCABEZADOS_ASIGNACIONES: ['ID Visita', 'ID Preventor', 'Updated By', 'Updated At'],
   ENCABEZADOS_ABM: [
     'ID Lote', 'Fecha ABM', 'Usuario', 'Archivo', 'Tipo', 'CUIT', 'Empleador', 'Estab (M)',
     'Ambito', 'Localidad', 'Tareas Antes', 'Tareas Despues', 'Tareas Agregadas', 'Tareas Quitadas',
@@ -94,7 +98,7 @@ function getAbmUpdatedAt_() {
 function doGet(e) {
   var action = (e && e.parameter && e.parameter.action) || 'getState';
   if (action === 'ping') return json_({ ok: true, ts: new Date().toISOString(), geminiConfigured: !!getGeminiKey_(), padronUpdatedAt: getPadronUpdatedAt_(), abmUpdatedAt: getAbmUpdatedAt_() });
-  if (action === 'getState') return json_({ ok: true, intentos: leerIntentos_(), geminiConfigured: !!getGeminiKey_(), padronUpdatedAt: getPadronUpdatedAt_(), abmUpdatedAt: getAbmUpdatedAt_() });
+  if (action === 'getState') return json_({ ok: true, intentos: leerIntentos_(), preventores: leerPreventores_(), asignaciones: leerAsignaciones_(), geminiConfigured: !!getGeminiKey_(), padronUpdatedAt: getPadronUpdatedAt_(), abmUpdatedAt: getAbmUpdatedAt_() });
   if (action === 'getPadron') return json_(leerPadron_());
   if (action === 'getHistorialABM') return json_(leerHistorialABM_());
   return json_({ ok: false, error: 'Acción no reconocida: ' + action });
@@ -103,10 +107,12 @@ function doGet(e) {
 function doPost(e) {
   try {
     var p = JSON.parse(e.postData.contents);
-    if (p.action === 'getState') return json_({ ok: true, intentos: leerIntentos_(), geminiConfigured: !!getGeminiKey_(), padronUpdatedAt: getPadronUpdatedAt_(), abmUpdatedAt: getAbmUpdatedAt_() });
+    if (p.action === 'getState') return json_({ ok: true, intentos: leerIntentos_(), preventores: leerPreventores_(), asignaciones: leerAsignaciones_(), geminiConfigured: !!getGeminiKey_(), padronUpdatedAt: getPadronUpdatedAt_(), abmUpdatedAt: getAbmUpdatedAt_() });
     if (p.action === 'getPadron') return json_(leerPadron_());
     if (p.action === 'getHistorialABM') return json_(leerHistorialABM_());
     if (p.action === 'saveIntento') return json_(guardarIntento_(p));
+    if (p.action === 'savePreventores') return json_(guardarPreventores_(p));
+    if (p.action === 'saveGestionLote') return json_(guardarGestionLote_(p));
     if (p.action === 'analyzePdf') return json_(analizarPdfGemini_(p));
     if (p.action === 'syncPadron') return json_(sincronizarPadron_(p));
     return json_({ ok: false, error: 'Acción no reconocida: ' + p.action });
@@ -834,4 +840,208 @@ function leerHistorialABM_() {
     });
   }
   return { ok: true, abmUpdatedAt: getAbmUpdatedAt_(), movimientos: out };
+}
+
+/* ---------- PREVENTORES Y ASIGNACIONES OPERATIVAS ---------- */
+function hojaPreventores_(ss) {
+  ss = ss || SpreadsheetApp.openById(CFG.SPREADSHEET_ID);
+  var sh = ss.getSheetByName(CFG.HOJA_PREVENTORES);
+  if (!sh) {
+    sh = ss.insertSheet(CFG.HOJA_PREVENTORES);
+    sh.getRange(1, 1, 1, CFG.ENCABEZADOS_PREVENTORES.length).setValues([CFG.ENCABEZADOS_PREVENTORES]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function hojaAsignaciones_(ss) {
+  ss = ss || SpreadsheetApp.openById(CFG.SPREADSHEET_ID);
+  var sh = ss.getSheetByName(CFG.HOJA_ASIGNACIONES);
+  if (!sh) {
+    sh = ss.insertSheet(CFG.HOJA_ASIGNACIONES);
+    sh.getRange(1, 1, 1, CFG.ENCABEZADOS_ASIGNACIONES.length).setValues([CFG.ENCABEZADOS_ASIGNACIONES]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function leerPreventores_() {
+  var ss = SpreadsheetApp.openById(CFG.SPREADSHEET_ID);
+  var sh = ss.getSheetByName(CFG.HOJA_PREVENTORES);
+  if (!sh || sh.getLastRow() < 2) return [];
+  var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+  var data = sh.getRange(1, 1, lastRow, lastCol).getValues();
+  var idx = {};
+  data[0].forEach(function (h, i) { h = String(h || '').trim(); if (h && !(h in idx)) idx[h] = i; });
+  var out = [];
+  for (var i = 1; i < data.length; i++) {
+    var r = data[i];
+    var id = idx['ID'] != null ? String(r[idx['ID']] || '').trim() : '';
+    var nombre = idx['Nombre'] != null ? String(r[idx['Nombre']] || '').trim() : '';
+    if (!id || !nombre) continue;
+    var actRaw = idx['Activo'] != null ? r[idx['Activo']] : true;
+    var activo = actRaw !== false && !/^(false|no|0|inactivo)$/i.test(String(actRaw).trim());
+    out.push({
+      id: id,
+      nombre: nombre,
+      zona: idx['Zona'] != null ? String(r[idx['Zona']] || '').trim() : '',
+      tel: idx['Contacto'] != null ? String(r[idx['Contacto']] || '').trim() : '',
+      activo: activo
+    });
+  }
+  return out;
+}
+
+function leerAsignaciones_() {
+  var ss = SpreadsheetApp.openById(CFG.SPREADSHEET_ID);
+  var sh = ss.getSheetByName(CFG.HOJA_ASIGNACIONES);
+  if (!sh || sh.getLastRow() < 2) return {};
+  var lastRow = sh.getLastRow(), lastCol = sh.getLastColumn();
+  var data = sh.getRange(1, 1, lastRow, lastCol).getValues();
+  var idx = {};
+  data[0].forEach(function (h, i) { h = String(h || '').trim(); if (h && !(h in idx)) idx[h] = i; });
+  var out = {};
+  for (var i = 1; i < data.length; i++) {
+    var r = data[i];
+    var idV = idx['ID Visita'] != null ? String(r[idx['ID Visita']] || '').trim() : '';
+    var idP = idx['ID Preventor'] != null ? String(r[idx['ID Preventor']] || '').trim() : '';
+    if (idV && idP) out[idV] = idP;
+  }
+  return out;
+}
+
+function guardarPreventores_(p) {
+  if (!p || !Array.isArray(p.preventores)) throw new Error('Falta lista de preventores');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = SpreadsheetApp.openById(CFG.SPREADSHEET_ID);
+    var sh = hojaPreventores_(ss);
+    var ahora = new Date().toISOString();
+    var rows = [];
+    p.preventores.forEach(function (pr) {
+      var id = String(pr && pr.id || '').trim();
+      var nombre = String(pr && pr.nombre || '').trim();
+      if (!id || !nombre) return;
+      rows.push([
+        id,
+        nombre,
+        String(pr.zona || '').trim(),
+        String(pr.tel || '').trim(),
+        pr.activo !== false ? 'SI' : 'NO',
+        ahora
+      ]);
+    });
+    var oldLast = sh.getLastRow();
+    if (rows.length) {
+      sh.getRange(2, 1, rows.length, 4).setNumberFormat('@');
+      sh.getRange(2, 1, rows.length, CFG.ENCABEZADOS_PREVENTORES.length).setValues(rows);
+    }
+    if (oldLast > rows.length + 1) {
+      sh.getRange(rows.length + 2, 1, oldLast - (rows.length + 1), CFG.ENCABEZADOS_PREVENTORES.length).clearContent();
+    }
+    return { ok: true, preventores: leerPreventores_() };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function escribirMapaAsignaciones_(ss, mapa, usuario, ahora) {
+  var sh = hojaAsignaciones_(ss);
+  var keys = Object.keys(mapa).sort();
+  var rows = keys.map(function (idV) {
+    return [idV, String(mapa[idV] || ''), String(usuario || ''), ahora];
+  });
+  var oldLast = sh.getLastRow();
+  if (rows.length) {
+    sh.getRange(2, 1, rows.length, 3).setNumberFormat('@');
+    sh.getRange(2, 1, rows.length, CFG.ENCABEZADOS_ASIGNACIONES.length).setValues(rows);
+  }
+  if (oldLast > rows.length + 1) {
+    sh.getRange(rows.length + 2, 1, oldLast - (rows.length + 1), CFG.ENCABEZADOS_ASIGNACIONES.length).clearContent();
+  }
+}
+
+function guardarGestionLote_(p) {
+  var items = (p && Array.isArray(p.items)) ? p.items : [];
+  if (!items.length) throw new Error('Sin items para guardar');
+  var usuario = String(p.usuario || '').trim();
+  var hasPrev = false, hasFecha = false;
+  items.forEach(function (it) {
+    if (!it || !it.id) throw new Error('Item sin id');
+    if (Object.prototype.hasOwnProperty.call(it, 'prevId') && it.prevId !== undefined) hasPrev = true;
+    if (Object.prototype.hasOwnProperty.call(it, 'fechaAgendada') && it.fechaAgendada !== undefined) {
+      hasFecha = true;
+      var f = String(it.fechaAgendada || '').trim();
+      if (f && !/^\d{4}-\d{2}-\d{2}$/.test(f)) throw new Error('Fecha programada inválida: ' + f);
+    }
+  });
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var ss = SpreadsheetApp.openById(CFG.SPREADSHEET_ID);
+    var ahora = new Date().toISOString();
+    if (hasPrev) {
+      var mapa = leerAsignaciones_();
+      items.forEach(function (it) {
+        if (!Object.prototype.hasOwnProperty.call(it, 'prevId') || it.prevId === undefined) return;
+        var pid = String(it.prevId || '').trim();
+        if (pid) mapa[String(it.id)] = pid;
+        else delete mapa[String(it.id)];
+      });
+      escribirMapaAsignaciones_(ss, mapa, usuario, ahora);
+    }
+    if (hasFecha) {
+      var sh = hoja_();
+      var m = colMap_(sh);
+      var nCols = sh.getLastColumn();
+      var last = sh.getLastRow();
+      var vals = last >= 2 ? sh.getRange(2, 1, last - 1, nCols).getValues() : [];
+      var pos = {};
+      for (var i = 0; i < vals.length; i++) {
+        var k = String(vals[i][m['ID Visita']] || '') + '|' + (Number(vals[i][m['Nro Intento']]) || 1);
+        if (!(k in pos)) pos[k] = i;
+      }
+      var modificados = 0;
+      var nuevos = [];
+      items.forEach(function (it) {
+        if (!Object.prototype.hasOwnProperty.call(it, 'fechaAgendada') || it.fechaAgendada === undefined) return;
+        var id = String(it.id);
+        var nro = Number(it.n) || 1;
+        var f = String(it.fechaAgendada || '').trim();
+        var k = id + '|' + nro;
+        if (k in pos) {
+          var row = vals[pos[k]];
+          row[m['Fecha Agendada']] = f;
+          if (usuario) row[m['Cargado por']] = usuario;
+          row[m['Timestamp']] = ahora;
+          modificados++;
+        } else {
+          var fila = new Array(nCols).fill('');
+          fila[m['ID Visita']] = id;
+          fila[m['Nro Intento']] = nro;
+          fila[m['Fecha Agendada']] = f;
+          fila[m['Cargado por']] = usuario;
+          fila[m['Timestamp']] = ahora;
+          nuevos.push(fila);
+        }
+      });
+      if (modificados > 0 && vals.length) {
+        var colFA = m['Fecha Agendada'];
+        for (var j = 0; j < vals.length; j++) {
+          if (vals[j][colFA] instanceof Date) vals[j][colFA] = iso_(vals[j][colFA]);
+        }
+        sh.getRange(2, colFA + 1, vals.length, 1).setNumberFormat('@');
+        sh.getRange(2, 1, vals.length, nCols).setValues(vals);
+      }
+      if (nuevos.length) {
+        var startR = sh.getLastRow() + 1;
+        sh.getRange(startR, m['Fecha Agendada'] + 1, nuevos.length, 1).setNumberFormat('@');
+        sh.getRange(startR, 1, nuevos.length, nCols).setValues(nuevos);
+      }
+    }
+    return { ok: true, asignaciones: leerAsignaciones_(), updated: items.length };
+  } finally {
+    lock.releaseLock();
+  }
 }

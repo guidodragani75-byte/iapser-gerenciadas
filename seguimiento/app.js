@@ -3,13 +3,16 @@
   'use strict';
   const C = window.SegCore, E = C.ESTADOS, OCR = window.SegOCR;
   const D = window.SEG_DATA || { visitas: [], historico: [], historialABM: [] };
-  const LS_INT = 'SEG_INTENTOS_V1', LS_COLA = 'SEG_COLA_V1', LS_URL = 'SEG_URL_V1', LS_USER = 'SEG_USER_V1', LS_PADRON = 'SEG_PADRON_V1', LS_ABM = 'SEG_ABM_V1';
+  const LS_INT = 'SEG_INTENTOS_V1', LS_COLA = 'SEG_COLA_V1', LS_URL = 'SEG_URL_V1', LS_USER = 'SEG_USER_V1', LS_PADRON = 'SEG_PADRON_V1', LS_ABM = 'SEG_ABM_V1', LS_PREV = 'SEG_PREVENTORES_V1', LS_ASIG = 'SEG_ASIGNACIONES_V1';
   const MOTIVOS = ['Establecimiento cerrado', 'No atiende nadie / sin responsable', 'Domicilio inexistente o incorrecto',
     'Empleador sin personal', 'Rechazo de la visita', 'Dificultad de acceso / clima', 'Otro'];
   const PAGE = 100;
   const ETAPAS_ORDEN = ['U', '1', '2'];
   const ETAPA_LABEL = { U: 'Urgente', '1': 'Etapa 1', '2': 'Etapa 2' };
   const COL = { sinV: '#C9CDD0', sin: '#8A949C', agV: '#B3261E', ag: '#0F4C5C', ef: '#1E7B4B', fa: '#8FB8C4', sd: '#D97706' };
+  const M24_META = 2400, M24_MES = 480, M24_INI = '2026-12-01', M24_FIN = '2027-04-30';
+  const M24_MESES = [['2026-12', 'Dic-26'], ['2027-01', 'Ene-27'], ['2027-02', 'Feb-27'], ['2027-03', 'Mar-27'], ['2027-04', 'Abr-27']];
+  const VISTAS_MAS = ['preventores', 'resumen', 'metas', 'logistica', 'sin_agendar', 'agendadas', 'vencidas', 'pot_fallidas', 'todas', 'abm', 'revisar'];
 
   const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
@@ -20,6 +23,8 @@
   let COLA = load(LS_COLA, []);
   let PADRON_LOCAL = load(LS_PADRON, null);
   let ABM_LOCAL = load(LS_ABM, { ts: '', movimientos: [] });
+  let PREVENTORES = load(LS_PREV, []);
+  let ASIG = load(LS_ASIG, {});
   let ULTIMO_LOTE_ABM = null;
   let abmPopTab = 'resumen';
   let VISITAS_TODAS = [];
@@ -27,12 +32,14 @@
   let HIST_VISITAS = [];
   let BAJAS_DISCONTINUADAS = [];
   let ORIGINALES_MODIFICADAS = [];
-  let vista = 'resumen', subTab = 'consolidado', pagina = 1;
+  let vista = 'meta2400', subTab = 'consolidado', pagina = 1;
+  let masAbierto = false;
   let verTodosAmbitosResumen = false, verTodasTareasResumen = false;
-  let chMain = null, chSec = null, chPlazo = null, chPart = null;
+  let chMain = null, chSec = null, chPlazo = null, chPart = null, chM24Mes = null, chM24Acum = null;
   let partFiltro = 'all'; // 'all' | 'YYYY-MM'
   let ultimoCP = null;
   let geminiActivo = null; // null = sin verificar, true/false según backend
+  const OP = { sub: 'sin_asignar', amb: '', loc: '', etapa: '', prev: '', pag: 1, sel: new Set(), rmes: 'periodo', editPrev: null };
 
   const F = {
     cohorte: '',            // '' | 'Emergente' | 'Residual'
@@ -614,6 +621,49 @@
   const n1 = x => (Math.round(x * 10) / 10).toLocaleString('es-AR');
   const fmt = n => Math.round(n || 0).toLocaleString('es-AR');
 
+  const prevIdDe = v => (v && ASIG[v.id]) ? String(ASIG[v.id]) : '';
+  const nomPrev = id => {
+    const p = PREVENTORES.find(x => x.id === id);
+    return p ? p.nombre : '';
+  };
+  const esMetaHecha = v => !!(v && v.cuentaObjetivo && v.fechaReal && v.fechaReal >= M24_INI && v.fechaReal <= M24_FIN);
+  const esAbiertaOp = v => !!(v && !v.cuentaObjetivo);
+  function etapaOp(v) {
+    if (esMetaHecha(v) || v.cuentaObjetivo) return ['Realizada', 'p-ok'];
+    if (v.fechaAgendada) return ['Programada', 'p-warn'];
+    if (prevIdDe(v)) return ['Asignada', 'p-teal'];
+    return ['Sin asignar', 'p-sin'];
+  }
+  function opcionesPrevHTML(sel, placeholder) {
+    let out = placeholder ? `<option value="">${esc(placeholder)}</option>` : '';
+    const activos = PREVENTORES.filter(p => p.activo !== false);
+    out += activos.map(p => `<option value="${esc(p.id)}" ${p.id === sel ? 'selected' : ''}>${esc(p.nombre)}${p.zona ? ' · ' + esc(p.zona) : ''}</option>`).join('');
+    if (sel && !activos.some(p => p.id === sel)) {
+      const pInact = PREVENTORES.find(p => p.id === sel);
+      if (pInact) out += `<option value="${esc(pInact.id)}" selected>${esc(pInact.nombre)} (inactivo)</option>`;
+    }
+    return out;
+  }
+  function toast(msg, esErr) {
+    const el = $('toast');
+    if (!el) return;
+    el.textContent = msg;
+    el.className = 'toast' + (esErr ? ' err' : '');
+    el.style.display = 'block';
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => { el.style.display = 'none'; }, 2800);
+  }
+  function coincideBusquedaGlobal(v) {
+    if (!F.q || !F.q.trim()) return true;
+    const q = C.sinTildes(F.q).toLowerCase().trim();
+    const h = C.sinTildes([
+      v.cuit, v.empleador, v.contrato, v.establecimiento, v.localidad,
+      v.departamento, v.provincia, v.ambito, v.domicilio, v.tareas, v.nroEstab, v.cp,
+      v.obs, v.obsCS, v.obsIAPSER, v.observacionesHist, nomPrev(prevIdDe(v))
+    ].join(' ')).toLowerCase();
+    return h.indexOf(q) >= 0;
+  }
+
   /* ---------- NAVEGACIÓN LATERAL Y BARRA DE FILTROS GLOBAL ---------- */
   function renderRail() {
     const rows = baseGlobal(false);
@@ -623,27 +673,40 @@
     const nRev = rows.filter(v => v.revisarDuplicada).length;
     const excluidas = VISITAS_TODAS.length - C.filtrarCorteFuturo(VISITAS_TODAS, true).length;
     const nTodasFull = rows.length + ORIGINALES_MODIFICADAS.filter(o => pasaGlobal(o, false)).length + BAJAS_DISCONTINUADAS.filter(b => pasaGlobal(b, false)).length;
+    const nAbiertasOp = VISITAS.filter(esAbiertaOp).length;
+    const nSubirOp = VISITAS.filter(v => esAbiertaOp(v) && v.fechaAgendada).length;
+    const nRealOp = VISITAS_TODAS.filter(esMetaHecha).length;
+    const nPrevAct = PREVENTORES.filter(p => p.activo !== false).length;
+    const showMas = masAbierto || VISTAS_MAS.indexOf(vista) >= 0;
+
     const item = (k, ico, lbl, cnt, alerta) =>
       `<button type="button" class="nav ${vista === k ? 'on' : ''}" onclick="App.ir('${k}')"><span>${ico}</span><span>${lbl}</span>${cnt != null ? `<span class="n ${alerta && cnt > 0 ? 'al' : ''}">${fmt(cnt)}</span>` : ''}</button>`;
 
     $('rail').innerHTML = `
       <div class="brand"><small>IAPSER ART</small><div>Seguimiento de Visitas</div></div>
-      <div class="grp">Análisis</div>
-      ${item('resumen', '📊', 'Resumen')}
-      ${item('metas', '📈', 'Metas y evolución')}
-      ${item('logistica', '🧭', 'Logística por ámbito')}
-      <div class="grp">Visitas</div>
-      ${item('sin_agendar', '○', 'Sin agendar', s.S)}
-      ${item('agendadas', '📅', 'Agendadas', s.A)}
-      ${item('realizadas', '✅', 'Realizadas', s.Re)}
-      ${item('vencidas', '⚠', 'Vencidas (col. R)', s.V, true)}
-      ${item('pot_fallidas', '⚡', 'Pot. fallidas', nPot, true)}
-      ${item('todas', '🗂', 'Padrón total', nTodasFull)}
-      <div class="grp">Control</div>
-      ${item('abm', '📜', 'Bitácora de novedades', movimientosABMUnificados().length)}
-      ${item('revisar', '🔎', 'Errores / A revisar', nRev, nRev > 0)}
-      <button type="button" class="nav" onclick="App.abrirConfig()"><span>⚙</span><span>Configurar</span></button>
-      <a class="nav" href="../index.html"><span>↩</span><span>Plataforma anterior</span></a>
+      <div class="grp">Gestión</div>
+      ${item('meta2400', '🎯', 'Meta 2.400')}
+      ${item('asignar', '📋', 'Asignar y programar', nAbiertasOp)}
+      ${item('subir', '📄', 'Subir PDFs', nSubirOp, true)}
+      ${item('realizadas', '✅', 'Realizadas', nRealOp)}
+      <div class="nav-mas-box">
+        <button type="button" class="nav ${VISTAS_MAS.indexOf(vista) >= 0 && !showMas ? 'on' : ''}" onclick="App.togMas()"><span>⋯</span><span>Más ${showMas ? '▴' : '▾'}</span></button>
+        ${showMas ? `<div class="nav-sub">
+          ${item('preventores', '👷', 'Preventores (ABM)', nPrevAct)}
+          <div class="nav-mas-sep"></div>
+          ${item('resumen', '📊', 'Resumen')}
+          ${item('metas', '📈', 'Metas y evolución')}
+          ${item('logistica', '🧭', 'Logística por ámbito')}
+          ${item('vencidas', '⚠', 'Vencidas (col. R)', s.V, true)}
+          ${item('pot_fallidas', '⚡', 'Pot. fallidas', nPot, true)}
+          ${item('todas', '🗂', 'Padrón total', nTodasFull)}
+          ${item('abm', '📜', 'Bitácora de novedades', movimientosABMUnificados().length)}
+          ${item('revisar', '🔎', 'Errores / A revisar', nRev, nRev > 0)}
+          <div class="nav-mas-sep"></div>
+          <button type="button" class="nav" onclick="App.abrirConfig()"><span>⚙</span><span>Configurar</span></button>
+          <a class="nav" href="../index.html"><span>↩</span><span>Plataforma anterior</span></a>
+        </div>` : ''}
+      </div>
       <div class="rail-foot">
         <label class="cut-rail" title="Predeterminado: excluye visitas con fecha máxima desde Mayo 2027 inclusive">
           <input type="checkbox" ${F.excluirMay27 ? 'checked' : ''} onchange="App.toggleMay27(this.checked)">
@@ -704,6 +767,8 @@
     if (chSec) { chSec.destroy(); chSec = null; }
     if (chPlazo) { chPlazo.destroy(); chPlazo = null; }
     if (chPart) { chPart.destroy(); chPart = null; }
+    if (chM24Mes) { chM24Mes.destroy(); chM24Mes = null; }
+    if (chM24Acum) { chM24Acum.destroy(); chM24Acum = null; }
   }
 
   /* ---------- 1. PANTALLA RESUMEN ---------- */
@@ -1616,18 +1681,449 @@
     $('main').innerHTML = h;
   }
 
+  /* ---------- VISTAS OPERATIVAS V6 (Meta 2.400, Asignar, Subir, Realizadas, Preventores) ---------- */
+  function m24EsperadoAl(iso) {
+    const dt = s => new Date(s + 'T00:00:00');
+    const d = dt(iso);
+    let tot = 0;
+    M24_MESES.forEach(([m]) => {
+      const ini = dt(m + '-01'), fin = new Date(ini.getFullYear(), ini.getMonth() + 1, 0);
+      if (d >= fin) tot += M24_MES;
+      else if (d >= ini) tot += M24_MES * (d.getDate() / fin.getDate());
+    });
+    return tot;
+  }
+
+  function renderMeta2400() {
+    destruirCharts();
+    const hoy = C.hoyISO();
+    const DAY = 86400000;
+    const dt = s => new Date(s + 'T00:00:00');
+    const enRango = f => !!(f && f >= M24_INI && f <= M24_FIN);
+
+    const hechasMap = {};
+    VISITAS_TODAS.forEach(v => { if (esMetaHecha(v)) hechasMap[v.id] = v; });
+    const listaUniv = VISITAS.slice();
+    Object.keys(hechasMap).forEach(id => {
+      if (!listaUniv.some(x => x.id === id)) listaUniv.push(hechasMap[id]);
+    });
+    const futuras = VISITAS_TODAS.filter(v => C.esMayo2027OAdelante(v) && !esMetaHecha(v)).length;
+
+    const r = { por: 0, asig: 0, prog: 0, real: 0, ef: 0, fa: 0, mes: {} };
+    const fechasReal = [];
+    M24_MESES.forEach(([m]) => { r.mes[m] = { prog: 0, real: 0 }; });
+
+    listaUniv.forEach(v => {
+      if (v.cuentaObjetivo && v.fechaReal && v.fechaReal < M24_INI) return; // cerrada antes del período
+      const hecha = !!hechasMap[v.id];
+      const agendas = (v.intentos || []).filter(i => enRango(i.fechaAgendada));
+      r.por++;
+      if (prevIdDe(v) || hecha) r.asig++;
+      if (hecha || agendas.length) r.prog++;
+      agendas.forEach(i => { const m = i.fechaAgendada.slice(0, 7); if (r.mes[m]) r.mes[m].prog++; });
+      if (hecha) {
+        r.real++;
+        if (v.resultadoActual === 'Efectiva') r.ef++; else r.fa++;
+        const m = v.fechaReal.slice(0, 7);
+        if (r.mes[m]) r.mes[m].real++;
+        fechasReal.push(v.fechaReal);
+      }
+    });
+
+    const pctMeta = r.real / M24_META * 100;
+    const diasTot = Math.round((dt(M24_FIN) - dt(M24_INI)) / DAY) + 1;
+    const diasPas = Math.min(diasTot, Math.max(0, Math.round((dt(hoy) - dt(M24_INI)) / DAY) + 1));
+    const diasRest = Math.max(0, diasTot - diasPas);
+    const faltan = Math.max(0, M24_META - r.real);
+    const esperado = m24EsperadoAl(hoy);
+    const semRest = diasRest / 7;
+    const dif = r.real - esperado;
+    const actualSem = diasPas > 0 ? r.real / (diasPas / 7) : 0;
+    const stock = r.por - r.real;
+    const mesHoy = hoy.slice(0, 7);
+
+    let tp = 0, tr = 0;
+    const filasMes = M24_MESES.map(([m, lab]) => {
+      const x = r.mes[m]; tp += x.prog; tr += x.real;
+      const p = Math.min(100, x.real / M24_MES * 100);
+      return `<tr style="cursor:default;${m === mesHoy ? 'background:#F0FDF4;font-weight:600' : ''}">
+        <td>${lab}${m === mesHoy ? ' ◂ hoy' : ''}</td>
+        <td class="num">${M24_MES}</td><td class="num">${fmt(x.prog)}</td><td class="num">${fmt(x.real)}</td>
+        <td><div class="m24-mini"><i style="width:${p}%"></i></div></td></tr>`;
+    }).join('');
+
+    $('main').innerHTML = `
+      <div class="page-head" style="margin-bottom:14px">
+        <div><h1>Meta 2.400 visitas</h1><div class="sub">Del <b>01/12/2026</b> al <b>30/04/2027</b> · Cuenta toda visita <b>realizada con PDF</b> (efectiva o fallida) cuya fecha real caiga en el período.</div></div>
+        <label class="cut-rail" style="color:var(--mut);font-size:12.5px"><input type="checkbox" ${F.excluirMay27 ? 'checked' : ''} onchange="App.toggleMay27(this.checked)"> Excluir vencimiento ≥ mayo 2027${futuras ? ` (${fmt(futuras)})` : ''}</label>
+      </div>
+      <div class="panel" style="margin-bottom:16px">
+        <div class="m24-hero">
+          <div>
+            <h3 style="margin-bottom:2px">¿Cuánto llevamos?</h3>
+            <div class="note" style="margin-bottom:12px">Realizadas con PDF desde el 01/12 sobre la meta fija de 2.400</div>
+            <div class="m24-big">${fmt(r.real)} <small>/ 2.400</small></div>
+            <div class="m24-pct">${pctMeta.toFixed(1).replace('.', ',')}% de la meta · ${fmt(r.ef)} efectivas · ${fmt(r.fa)} fallidas</div>
+            <div class="m24-bar">
+              <div class="m24-fill" style="width:${Math.min(100, pctMeta)}%"></div>
+              <div class="m24-mark" style="left:${Math.min(100, esperado / M24_META * 100)}%"><span>hoy deberíamos llevar ${fmt(esperado)}</span></div>
+            </div>
+            <div class="m24-scale"><span style="left:0">01/12</span><span style="left:20%">480</span><span style="left:40%">960</span><span style="left:60%">1.440</span><span style="left:80%">1.920</span><span style="left:100%">2.400</span></div>
+            <div class="m24-status ${dif >= 0 ? 'ok' : 'bad'}">${dif >= 0 ? `✔ Adelantados ${fmt(dif)} visitas` : `⚠ Atrasados ${fmt(-dif)} visitas respecto del plan`}</div>
+          </div>
+          <div class="m24-kpis">
+            <div class="m24-kpi"><div class="l">Faltan para la meta</div><div class="v">${fmt(faltan)}</div><div class="d">2.400 − realizadas</div></div>
+            <div class="m24-kpi"><div class="l">Días que quedan</div><div class="v">${fmt(diasRest)}</div><div class="d">de ${diasTot} (${Math.round(diasPas / diasTot * 100)}% transcurrido)</div></div>
+            <div class="m24-kpi"><div class="l">Ritmo necesario</div><div class="v">${semRest > 0 ? fmt(faltan / semRest) + ' / sem.' : '–'}</div><div class="d">${semRest > 0 ? `≈ ${fmt(faltan / diasRest * 30.4)}/mes · ${fmt(faltan / diasRest)}/día` : ''}</div></div>
+            <div class="m24-kpi"><div class="l">Ritmo actual</div><div class="v ${actualSem >= (semRest > 0 ? faltan / semRest : 0) ? 'ok' : 'bad'}">${fmt(actualSem)} / sem.</div><div class="d">promedio semanal desde 01/12</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-bottom:16px">
+        <h3 style="margin-bottom:2px">¿Dónde está cada visita?</h3>
+        <div class="note" style="margin-bottom:14px">El embudo es acumulado: cada paso incluye a los siguientes. Tocá cualquier paso para ir directo a esas visitas.</div>
+        <div class="m24-funnel">
+          <div class="m24-step st1" onclick="App.irMetaPaso('sin_asignar')"><div class="n">1 · POR HACER</div><div class="v">${fmt(r.por)}</div><div class="t">visitas del padrón para hacer desde el 01/12</div></div>
+          <div class="m24-step st2" onclick="App.irMetaPaso('sin_programar')"><div class="n">2 · ASIGNADAS</div><div class="v">${fmt(r.asig)}</div><div class="t">con preventor asignado en la app</div></div>
+          <div class="m24-step st3" onclick="App.irMetaPaso('subir')"><div class="n">3 · PROGRAMADAS</div><div class="v">${fmt(r.prog)}</div><div class="t">con fecha programada desde el 01/12</div></div>
+          <div class="m24-step st4" onclick="App.irMetaPaso('realizadas')"><div class="n">4 · REALIZADAS c/PDF</div><div class="v">${fmt(r.real)}</div><div class="t">${fmt(r.ef)} efectivas · ${fmt(r.fa)} fallidas</div></div>
+        </div>
+        <div class="m24-stuck">
+          <div class="c1">Sin preventor asignado<br><b>${fmt(r.por - r.asig)}</b></div>
+          <div class="c2">Asignadas, falta programar<br><b>${fmt(r.asig - r.prog)}</b></div>
+          <div class="c3">Programadas, falta el PDF<br><b>${fmt(r.prog - r.real)}</b></div>
+          <div class="c4">Ya suman a la meta<br><b>${fmt(r.real)}</b></div>
+        </div>
+        ${stock < faltan ? `<div class="m24-note"><b>Ojo:</b> hoy el padrón tiene <b>${fmt(stock)}</b> visitas pendientes y faltan <b>${fmt(faltan)}</b> para la meta. Aunque se hagan todas, faltarían <b>${fmt(faltan - stock)}</b>, que tienen que entrar como altas nuevas.</div>` : ''}
+        ${!PREVENTORES.length ? `<div class="m24-note info">Todavía no hay preventores cargados en la app. Podés darlos de alta en <span class="op-link" onclick="App.ir('preventores')">Más ▾ → Preventores (ABM)</span>.</div>` : ''}
+      </div>
+
+      <div class="m24-grid2">
+        <div class="panel">
+          <h3>Mes a mes <span class="note">Meta pareja: 480/mes</span></h3>
+          <div style="height:280px"><canvas id="chM24Mes"></canvas></div>
+          <div class="m24-legend"><span style="--c:#F59E0B">Programadas</span><span style="--c:#16A34A">Realizadas c/PDF</span><span style="--c:#17202A">Meta 480/mes</span></div>
+        </div>
+        <div class="panel">
+          <h3>Detalle mensual</h3>
+          <table><thead><tr><th>Mes</th><th class="num">Meta</th><th class="num">Progr.</th><th class="num">Realiz.</th><th>Avance</th></tr></thead>
+          <tbody>${filasMes}</tbody>
+          <tfoot><tr style="font-weight:700"><td>Total</td><td class="num">${fmt(M24_META)}</td><td class="num">${fmt(tp)}</td><td class="num">${fmt(tr)}</td><td>${(tr / M24_META * 100).toFixed(1).replace('.', ',')}%</td></tr></tfoot></table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3 style="margin-bottom:2px">¿Vamos llegando?</h3>
+        <div class="note" style="margin-bottom:10px">Acumulado de realizadas c/PDF contra el ritmo necesario para llegar a 2.400 el 30/04.</div>
+        <div style="height:260px"><canvas id="chM24Acum"></canvas></div>
+      </div>`;
+
+    if (window.Chart) {
+      chM24Mes = new Chart($('chM24Mes'), {
+        data: {
+          labels: M24_MESES.map(x => x[1]),
+          datasets: [
+            { type: 'line', label: 'Meta 480/mes', data: M24_MESES.map(() => M24_MES), borderColor: '#17202A', borderDash: [6, 4], pointRadius: 0, borderWidth: 2 },
+            { type: 'bar', label: 'Programadas', data: M24_MESES.map(([m]) => r.mes[m].prog), backgroundColor: '#F59E0B', borderRadius: 6 },
+            { type: 'bar', label: 'Realizadas c/PDF', data: M24_MESES.map(([m]) => r.mes[m].real), backgroundColor: '#16A34A', borderRadius: 6 }
+          ]
+        },
+        options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, suggestedMax: 560 } } }
+      });
+
+      const pts = [], ideal = [], acumReal = [];
+      for (let d = dt(M24_INI); d <= dt(M24_FIN); d = new Date(d.getTime() + 7 * DAY)) pts.push(d);
+      if (pts[pts.length - 1] < dt(M24_FIN)) pts.push(dt(M24_FIN));
+      const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+      pts.forEach(d => {
+        const s = iso(d);
+        ideal.push(Math.round(m24EsperadoAl(s)));
+        acumReal.push(s <= hoy ? fechasReal.filter(f => f <= s).length : null);
+      });
+      chM24Acum = new Chart($('chM24Acum'), {
+        type: 'line',
+        data: {
+          labels: pts.map(d => d.toLocaleDateString('es-AR', { day: '2-digit', month: 'short' })),
+          datasets: [
+            { label: 'Plan para llegar a 2.400', data: ideal, borderColor: '#94A3B8', borderDash: [6, 4], pointRadius: 0, fill: false, borderWidth: 2 },
+            { label: 'Realizadas c/PDF (acumulado)', data: acumReal, borderColor: '#16A34A', backgroundColor: 'rgba(22,163,74,.12)', fill: true, borderWidth: 3, pointRadius: 3, spanGaps: false }
+          ]
+        },
+        options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true, max: 2400 } } }
+      });
+    }
+  }
+
+  function listaAsignarOp() {
+    return VISITAS.filter(esAbiertaOp).filter(v => {
+      const pid = prevIdDe(v);
+      if (OP.sub === 'sin_asignar' && pid) return false;
+      if (OP.sub === 'sin_programar' && (!pid || v.fechaAgendada)) return false;
+      if (OP.sub === 'programadas' && !v.fechaAgendada) return false;
+      if (OP.amb && C.normAmbito(v.ambito || v.provincia) !== OP.amb) return false;
+      if (OP.loc && C.zonaVisita(v) !== OP.loc) return false;
+      if (OP.etapa === 'venc' && !v.vencida) return false;
+      if (OP.etapa && OP.etapa !== 'venc' && String(v.planificacion || '').indexOf(OP.etapa) !== 0) return false;
+      if (OP.prev && pid !== OP.prev) return false;
+      if (!coincideBusquedaGlobal(v)) return false;
+      return true;
+    }).sort((a, b) => (a.fechaMax || '9').localeCompare(b.fechaMax || '9'));
+  }
+
+  function renderAsignar() {
+    destruirCharts();
+    const ab = VISITAS.filter(esAbiertaOp);
+    const n = {
+      sin_asignar: ab.filter(v => !prevIdDe(v)).length,
+      sin_programar: ab.filter(v => prevIdDe(v) && !v.fechaAgendada).length,
+      programadas: ab.filter(v => !!v.fechaAgendada).length,
+      todas: ab.length
+    };
+    const lista = listaAsignarOp();
+    const PP = 50, pags = Math.max(1, Math.ceil(lista.length / PP));
+    OP.pag = Math.min(OP.pag, pags);
+    const sl = lista.slice((OP.pag - 1) * PP, OP.pag * PP);
+    const ambs = Array.from(new Set(ab.map(v => C.normAmbito(v.ambito || v.provincia)).filter(Boolean))).sort();
+    const locs = Array.from(new Set(ab.filter(v => !OP.amb || C.normAmbito(v.ambito || v.provincia) === OP.amb).map(v => C.zonaVisita(v)).filter(Boolean))).sort();
+    const todasSel = sl.length > 0 && sl.every(v => OP.sel.has(v.id));
+
+    $('main').innerHTML = `
+      <div class="page-head" style="margin-bottom:10px">
+        <div><h1>Asignar y programar</h1><div class="sub">Tildá varias visitas para asignarlas o programarlas en bloque, o tocá una fila para abrirla.</div></div>
+        <button type="button" class="btn sec sm" onclick="App.ir('preventores')">👷 Preventores (${PREVENTORES.filter(p => p.activo !== false).length})</button>
+      </div>
+      <div class="op-chips">
+        ${[['sin_asignar', '1 · Sin asignar'], ['sin_programar', '2 · Falta programar'], ['programadas', '3 · Programadas'], ['todas', 'Todas pendientes']]
+          .map(([k, l]) => `<button type="button" class="op-chip ${OP.sub === k ? 'on' : ''}" onclick="App.opSub('${k}')">${l} <b>${fmt(n[k])}</b></button>`).join('')}
+      </div>
+      <div class="op-filters">
+        <input type="search" id="opQ" placeholder="Buscar empresa, CUIT, localidad, domicilio…" value="${esc(F.q)}" oninput="App.opBuscar(this.value)">
+        <select onchange="App.opF('amb',this.value)"><option value="">Todos los ámbitos</option>${ambs.map(a => `<option ${a === OP.amb ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
+        <select onchange="App.opF('loc',this.value)"><option value="">Todas las localidades</option>${locs.map(a => `<option ${a === OP.loc ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
+        <select onchange="App.opF('etapa',this.value)">
+          <option value="">Etapa: todas</option>
+          ${[['venc', 'Solo vencidas'], ['Urgente', 'Urgentes'], ['Etapa 1', 'Etapa 1 (31/01)'], ['Etapa 2', 'Etapa 2 (30/04)']].map(([k, l]) => `<option value="${k}" ${OP.etapa === k ? 'selected' : ''}>${l}</option>`).join('')}
+        </select>
+        ${OP.sub !== 'sin_asignar' ? `<select onchange="App.opF('prev',this.value)"><option value="">Todos los preventores</option>${opcionesPrevHTML(OP.prev, '')}</select>` : ''}
+      </div>
+      <div class="op-tw">
+        <table class="op-tbl">
+          <thead><tr>
+            <th style="width:36px"><input type="checkbox" class="op-ck" ${todasSel ? 'checked' : ''} onchange="App.opSelAll(this.checked)" title="Seleccionar esta página"></th>
+            <th>Empresa</th><th>Localidad</th><th>Tareas</th><th>Vence</th><th>Preventor</th><th>Programada</th><th>Estado</th>
+          </tr></thead>
+          <tbody>${sl.map(v => {
+            const [et, cl] = etapaOp(v);
+            const amb = C.normAmbito(v.ambito || v.provincia);
+            const loc = C.zonaVisita(v);
+            const tar = C.formatearTareas(v.tareas);
+            const pid = prevIdDe(v);
+            const alerta = (v.riesgoFallida || v.textoObs) ? `<span class="op-alert obs-trig" data-obs-id="${esc(v.id)}">!</span>` : '';
+            return `<tr class="${OP.sel.has(v.id) ? 'op-sel' : ''}" onclick="App.abrir('${esc(v.id)}')">
+              <td onclick="event.stopPropagation()"><input type="checkbox" class="op-ck" ${OP.sel.has(v.id) ? 'checked' : ''} onchange="App.opSel('${esc(v.id)}',this.checked)"></td>
+              <td><div class="op-emp op-clip">${esc(v.empleador)}${alerta}</div><div class="op-mini">CUIT ${esc(v.cuit)} · Estab ${esc(v.nroEstab)}</div></td>
+              <td class="op-clip" style="max-width:160px">${esc(loc || amb)}<div class="op-mini">${esc(amb)}</div></td>
+              <td><div class="op-clip" style="max-width:215px" title="${esc(tar)}">${esc(tar)}</div></td>
+              <td class="${v.vencida ? 'venc' : ''}">${C.aDMY(v.fechaMax)}${v.vencida ? '<div class="op-mini venc">vencida</div>' : ''}</td>
+              <td>${pid ? esc(nomPrev(pid)) : '<span class="op-link">Asignar</span>'}</td>
+              <td>${v.fechaAgendada ? C.aDMY(v.fechaAgendada) : (pid ? '<span class="op-link">Programar</span>' : '<span class="op-mini">—</span>')}</td>
+              <td><span class="pill ${cl}">${et}</span></td>
+            </tr>`;
+          }).join('') || `<tr><td colspan="8" class="op-empty">No hay visitas con estos filtros.</td></tr>`}</tbody>
+        </table>
+        <div class="pager"><span style="margin-right:auto">${fmt(lista.length)} visita(s) · ordenadas por vencimiento</span>
+          <button type="button" class="btn sec sm" onclick="App.opPag(-1)" ${OP.pag <= 1 ? 'disabled' : ''}>‹</button> Página ${OP.pag} de ${pags} <button type="button" class="btn sec sm" onclick="App.opPag(1)" ${OP.pag >= pags ? 'disabled' : ''}>›</button>
+        </div>
+      </div>`;
+  }
+
+  function renderActionbar() {
+    const bar = $('abar');
+    if (!bar) return;
+    const n = OP.sel.size;
+    const show = vista === 'asignar' && n > 0;
+    bar.classList.toggle('show', show);
+    if (!show) return;
+    $('abN').textContent = n + (n === 1 ? ' seleccionada' : ' seleccionadas');
+    const cur = $('abPrev').value;
+    $('abPrev').innerHTML = opcionesPrevHTML(cur, '— no cambiar —');
+    $('abFecha').min = C.hoyISO();
+  }
+
+  function renderSubir() {
+    destruirCharts();
+    const hoy = C.hoyISO();
+    const finSem = new Date(Date.now() + 6 * 86400000).toISOString().slice(0, 10);
+    const progs = VISITAS.filter(v => esAbiertaOp(v) && v.fechaAgendada && coincideBusquedaGlobal(v))
+      .sort((a, b) => a.fechaAgendada.localeCompare(b.fechaAgendada));
+    const grupos = [
+      ['Ya pasó la fecha: falta el PDF', progs.filter(v => v.fechaAgendada < hoy)],
+      ['Hoy', progs.filter(v => v.fechaAgendada === hoy)],
+      ['Próximos 7 días', progs.filter(v => v.fechaAgendada > hoy && v.fechaAgendada <= finSem)],
+      ['Más adelante', progs.filter(v => v.fechaAgendada > finSem)]
+    ].filter(g => g[1].length);
+    const haySinProg = VISITAS.some(v => esAbiertaOp(v) && prevIdDe(v) && !v.fechaAgendada);
+
+    $('main').innerHTML = `
+      <div class="page-head" style="margin-bottom:12px">
+        <div><h1>Subir PDFs</h1><div class="sub">Arrastrá varios PDFs juntos (OCR / Gemini IA detecta empresa, fecha y resultado y los sube a Drive), o subí de a uno desde la lista.</div></div>
+      </div>
+      <div class="panel" style="margin-bottom:16px">
+        <div class="dropzone" id="opDropSubir" onclick="document.getElementById('inMasiva').click()">
+          <strong style="font-size:15px;color:var(--teal)">⬆ Arrastrá los PDFs acá o hacé clic para elegirlos</strong>
+          <div class="note" style="margin-top:4px">Abre la vista previa para revisar CUIT, N° Estab, fecha real y resultado antes de confirmar y guardar en Drive.</div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3 style="margin-bottom:4px">Visitas programadas esperando PDF <span class="note">· ${fmt(progs.length)}</span></h3>
+        ${grupos.map(([t, arr]) => `<div class="op-grp">${t} · ${arr.length}</div>
+          <div class="op-tw" style="margin-bottom:10px"><table class="op-tbl"><tbody>${arr.map(v => `<tr onclick="App.abrir('${esc(v.id)}')">
+            <td style="width:110px"><b>${C.aDMY(v.fechaAgendada)}</b></td>
+            <td><div class="op-emp">${esc(v.empleador)}</div><div class="op-mini">${esc(C.zonaVisita(v) || C.normAmbito(v.ambito || v.provincia))} · ${esc(nomPrev(prevIdDe(v)) || 'sin preventor')}</div></td>
+            <td class="op-clip" style="max-width:250px">${esc(C.formatearTareas(v.tareas))}</td>
+            <td style="text-align:right;width:130px"><button type="button" class="btn sm" onclick="event.stopPropagation();App.abrir('${esc(v.id)}')">📄 Subir PDF</button></td>
+          </tr>`).join('')}</tbody></table></div>`).join('')
+          || `<div class="op-empty">No hay visitas programadas esperando PDF.<br>Programalas primero en <span class="op-link" onclick="App.irMetaPaso('${haySinProg ? 'sin_programar' : 'sin_asignar'}')">Asignar y programar</span>.</div>`}
+      </div>`;
+
+    const dz = $('opDropSubir');
+    if (dz) {
+      ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
+      ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('over'); }));
+      dz.addEventListener('drop', e => {
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) App.subirDrop(e.dataTransfer.files);
+      });
+    }
+  }
+
+  function listaRealizadasOp() {
+    if (OP.rmes === 'hist') {
+      const prev = VISITAS_TODAS.filter(v => v.cuentaObjetivo && !v.cerradaPorCruceOct && v.fechaReal && v.fechaReal < M24_INI);
+      return prev.concat(HIST_VISITAS).filter(coincideBusquedaGlobal)
+        .sort((a, b) => (b.fechaReal || '').localeCompare(a.fechaReal || ''));
+    }
+    return VISITAS_TODAS.filter(esMetaHecha)
+      .filter(v => OP.rmes === 'periodo' || (v.fechaReal && v.fechaReal.slice(0, 7) === OP.rmes))
+      .filter(coincideBusquedaGlobal)
+      .sort((a, b) => (b.fechaReal || '').localeCompare(a.fechaReal || ''));
+  }
+
+  function renderRealizadasOp() {
+    destruirCharts();
+    const arr = listaRealizadasOp();
+    const chips = [['periodo', 'Todo el período (Dic–Abr)'], ...M24_MESES, ['hist', 'Histórico (< 01/12)']];
+    $('main').innerHTML = `
+      <div class="page-head" style="margin-bottom:10px">
+        <div><h1>Realizadas</h1><div class="sub">Visitas cerradas con PDF. Las de <b>Dic-26 a Abr-27</b> son las que suman a la meta de 2.400.</div></div>
+        <button type="button" class="btn sec sm" onclick="App.exportarRealizadasOp()">⬇ Exportar CSV</button>
+      </div>
+      <div class="op-chips">${chips.map(([k, l]) => `<button type="button" class="op-chip ${OP.rmes === k ? 'on' : ''}" onclick="App.opF('rmes','${k}')">${l}</button>`).join('')}</div>
+      <div class="op-tw">
+        <table class="op-tbl">
+          <thead><tr><th>Fecha</th><th>Empresa</th><th>Preventor</th><th>Resultado</th><th>PDF</th></tr></thead>
+          <tbody>${arr.map(v => {
+            const u = C.ultimoIntento(v.intentos);
+            const urlPdf = (u && u.adjunto) || v.adjuntoHist || (v.cruceOct && v.cruceOct.url) || '';
+            const pid = prevIdDe(v);
+            return `<tr onclick="App.abrir('${esc(v.id)}')">
+              <td>${C.aDMY(v.fechaReal)}</td>
+              <td><div class="op-emp">${esc(v.empleador)}</div><div class="op-mini">${esc(C.zonaVisita(v) || v.localidad || '')} · Estab ${esc(v.nroEstab)}</div></td>
+              <td>${pid ? esc(nomPrev(pid)) : '<span class="op-mini">—</span>'}</td>
+              <td><span class="pill ${v.resultadoActual === 'Efectiva' ? 'p-ok' : 'p-bad'}">${esc(v.resultadoActual || 'Cerrada')}</span></td>
+              <td>${urlPdf ? `<a href="${esc(urlPdf)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Ver PDF ↗</a>` : '–'}</td>
+            </tr>`;
+          }).join('') || `<tr><td colspan="5" class="op-empty">Todavía no hay realizadas en este filtro.</td></tr>`}</tbody>
+        </table>
+      </div>`;
+  }
+
+  function exportarRealizadasOp() {
+    const arr = listaRealizadasOp();
+    const cols = [['fechaReal', 'Fecha Real'], ['cuit', 'CUIT'], ['empleador', 'Empleador'], ['nroEstab', 'Estab (M)'], ['localidad', 'Localidad'], ['preventorOp', 'Preventor'], ['resultadoActual', 'Resultado'], ['urlPdf', 'PDF']];
+    const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const csv = '\ufeff' + cols.map(c => q(c[1])).join(',') + '\n' + arr.map(v => {
+      const u = C.ultimoIntento(v.intentos);
+      const urlPdf = (u && u.adjunto) || v.adjuntoHist || (v.cruceOct && v.cruceOct.url) || '';
+      return cols.map(([k]) => {
+        if (k === 'preventorOp') return q(nomPrev(prevIdDe(v)));
+        if (k === 'urlPdf') return q(urlPdf);
+        return q(v[k]);
+      }).join(',');
+    }).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'realizadas_' + OP.rmes + '_' + C.hoyISO() + '.csv';
+    a.click();
+  }
+
+  function renderPreventores() {
+    destruirCharts();
+    const ab = VISITAS.filter(esAbiertaOp);
+    const e = OP.editPrev ? PREVENTORES.find(p => p.id === OP.editPrev) : null;
+    const cuenta = id => ({
+      asig: ab.filter(v => prevIdDe(v) === id).length,
+      prog: ab.filter(v => prevIdDe(v) === id && v.fechaAgendada).length,
+      real: VISITAS_TODAS.filter(v => esMetaHecha(v) && prevIdDe(v) === id).length
+    });
+    $('main').innerHTML = `
+      <div class="page-head" style="margin-bottom:12px">
+        <div><h1>Preventores (ABM)</h1><div class="sub">Lista de preventores propios de la consultora para asignar visitas. Se guarda aparte y no modifica la planilla de IAPSER.</div></div>
+      </div>
+      <div class="panel" style="margin-bottom:16px">
+        <h3 style="margin-bottom:8px">${e ? 'Editar preventor' : 'Agregar preventor'}</h3>
+        <div class="op-filters" style="margin-bottom:0">
+          <input id="pNom" placeholder="Nombre y apellido *" value="${esc(e ? e.nombre : '')}" style="flex:2;min-width:200px">
+          <input id="pZona" placeholder="Zona / ámbito (ej.: Santa Fe)" value="${esc(e ? e.zona : '')}" style="flex:1;min-width:160px">
+          <input id="pTel" placeholder="Teléfono o email" value="${esc(e ? e.tel : '')}" style="flex:1;min-width:160px">
+          <button type="button" class="btn" onclick="App.prevGuardar()">${e ? 'Guardar cambios' : '+ Agregar'}</button>
+          ${e ? '<button type="button" class="btn sec" onclick="App.prevCancelar()">Cancelar</button>' : ''}
+        </div>
+      </div>
+      <div class="op-tw">
+        <table class="op-tbl">
+          <thead><tr><th>Preventor</th><th>Zona</th><th>Contacto</th><th class="num">Asignadas</th><th class="num">Programadas</th><th class="num">Realizadas</th><th>Estado</th><th></th></tr></thead>
+          <tbody>${PREVENTORES.map(p => {
+            const c = cuenta(p.id);
+            const act = p.activo !== false;
+            return `<tr style="cursor:default;${act ? '' : 'opacity:.55'}">
+              <td class="op-emp">${esc(p.nombre)}</td>
+              <td>${esc(p.zona || '–')}</td>
+              <td>${esc(p.tel || '–')}</td>
+              <td class="num">${fmt(c.asig)}</td>
+              <td class="num">${fmt(c.prog)}</td>
+              <td class="num">${fmt(c.real)}</td>
+              <td><span class="pill ${act ? 'p-ok' : 'p-sin'}">${act ? 'Activo' : 'Inactivo'}</span></td>
+              <td style="text-align:right;white-space:nowrap">
+                <button type="button" class="btn sec sm" onclick="App.prevEditar('${esc(p.id)}')">Editar</button>
+                <button type="button" class="btn sec sm" onclick="App.prevToggle('${esc(p.id)}')">${act ? 'Desactivar' : 'Activar'}</button>
+                ${(c.asig || c.real) ? '' : `<button type="button" class="btn bad sm" onclick="App.prevBorrar('${esc(p.id)}')">Borrar</button>`}
+              </td>
+            </tr>`;
+          }).join('') || `<tr><td colspan="8" class="op-empty">Todavía no hay preventores cargados. Agregá el primero arriba.</td></tr>`}</tbody>
+        </table>
+      </div>
+      <p class="note" style="margin-top:8px">Desactivar lo oculta de la lista para nuevas asignaciones pero conserva su historial. Solo se puede borrar si no tiene visitas asignadas ni realizadas.</p>`;
+  }
+
   function render(mantenerBusqueda) {
-    if (vista === 'tablero') vista = 'resumen';
+    if (vista === 'tablero') vista = 'meta2400';
     renderRail();
     if (!mantenerBusqueda && $('qGlobal')) $('qGlobal').value = F.q;
     if ($('qClear')) $('qClear').style.display = F.q ? 'block' : 'none';
 
-    if (vista === 'resumen') renderResumen();
+    if (vista === 'meta2400') renderMeta2400();
+    else if (vista === 'asignar') renderAsignar();
+    else if (vista === 'subir') renderSubir();
+    else if (vista === 'realizadas') renderRealizadasOp();
+    else if (vista === 'preventores') renderPreventores();
+    else if (vista === 'resumen') renderResumen();
     else if (vista === 'metas') renderMetas();
     else if (vista === 'logistica') renderLogistica();
     else if (vista === 'abm') renderHistorialABM();
     else renderLista();
 
+    renderActionbar();
     const pend = COLA.length;
     const baseTxt = PADRON_LOCAL && PADRON_LOCAL.generado
       ? ('Padrón: ' + PADRON_LOCAL.generado + ' (' + fmt(baseVisitas().length) + ')')
@@ -1732,7 +2228,7 @@
     if (!v) return;
     if (blobUrlIndividual) { URL.revokeObjectURL(blobUrlIndividual); blobUrlIndividual = ''; }
     const it = intentoEditable(v);
-    editando = { id: v.esOriginalABM ? v.idOriginalReal : id, it };
+    editando = { id: v.esOriginalABM ? v.idOriginalReal : id, it, prevOrig: prevIdDe(v) };
     const previos = v.intentos.filter(x => x.n !== it.n);
     const dato = (k, val) => `<b>${k}</b><span>${esc(val) || '–'}</span>`;
     const motivoBase = MOTIVOS.indexOf((it.motivo || '').split(' - ')[0]) >= 0 ? (it.motivo || '').split(' - ')[0] : '';
@@ -1759,6 +2255,8 @@
       ${cruceHtml}
       ${previos.length ? `<table class="hist"><thead><tr><th>#</th><th>Programada</th><th>Real</th><th>Resultado</th><th>Motivo</th><th>PDF</th></tr></thead><tbody>${previos.map(p => `<tr style="cursor:default"><td>${p.n}</td><td>${C.aDMY(p.fechaAgendada)}</td><td>${C.aDMY(p.fechaReal)}</td><td>${esc(p.resultado)}</td><td>${esc(p.motivo)}</td><td>${p.adjunto ? `<a href="${esc(p.adjunto)}" target="_blank">ver</a>` : '–'}</td></tr>`).join('')}</tbody></table>` : ''}
       <fieldset><legend>Intento ${it.n} · Programación (preventor)</legend>
+        <label>Preventor asignado</label>
+        <div style="display:flex;gap:8px;align-items:center"><select id="fPrev" style="flex:1">${opcionesPrevHTML(prevIdDe(v), '— sin asignar —')}</select><button type="button" class="btn sec sm" onclick="App.prevRapido()">+ Nuevo</button></div>
         <label>Fecha programada (la que carga el preventor)</label><input type="date" id="fAg" value="${esc(it.fechaAgendada || '')}"></fieldset>
       <fieldset><legend>Resultado y Documento PDF</legend>
         <label>Documento PDF (obligatorio para cerrar · detecta fecha y resultado automáticamente)</label>
@@ -1824,10 +2322,23 @@
       reprograma: res === 'Fallida' ? $('fRep').value : '', adjunto: it.adjunto || '', cargadoPor: load(LS_USER, ''), ts: new Date().toISOString(), adjuntoPendiente: !!file
     };
     const errs = C.validarIntento(nuevo);
-    if (!res && !nuevo.fechaAgendada) errs.push('Cargá una fecha programada o un resultado');
+    const prevNew = $('fPrev') ? $('fPrev').value : (editando.prevOrig || '');
+    const prevCambio = prevNew !== (editando.prevOrig || '');
+    if (!res && !nuevo.fechaAgendada && !prevCambio) errs.push('Cargá un preventor, una fecha programada o un resultado');
     if (file && !C.esPDF(file)) errs.push('El documento debe ser un archivo PDF');
     if (C.requiereAdjunto(nuevo) && !nuevo.adjunto && !file) errs.push('Para cerrar la visita hace falta adjuntar el PDF');
     if (errs.length) return mostrarErr(errs.map(esc).join('<br>'));
+    if (prevCambio) {
+      if (prevNew) ASIG[id] = prevNew;
+      else delete ASIG[id];
+      save(LS_ASIG, ASIG);
+    }
+    if (!res && !nuevo.fechaAgendada && !file && prevCambio) {
+      recalcular(); render(); $('dlgVisita').close();
+      toast('Preventor actualizado');
+      enviarGestionLote([{ id, prevId: prevNew }]);
+      return;
+    }
     $('btnGuardar').disabled = true;
     let b64 = '';
     if (file) {
@@ -1841,6 +2352,7 @@
     COLA.push({ id, intento: guardado, pdfBase64: b64, nombreArchivo: file ? nombrePDF(id, guardado) : '' });
     if (!save(LS_COLA, COLA)) { alert('No hay espacio local para el PDF pendiente: configurá la URL y sincronizá antes de seguir.'); }
     recalcular(); render(); $('dlgVisita').close();
+    if (prevCambio) enviarGestionLote([{ id, prevId: prevNew }]);
     flush();
   }
 
@@ -1893,6 +2405,7 @@
   }
 
   async function agregarArchivosMasiva(fileList) {
+    if (!$('dlgMasiva').open) abrirMasiva();
     const files = Array.from(fileList || []);
     const nuevos = [];
     files.forEach(file => {
@@ -2864,6 +3377,8 @@
       const r = await (await fetch(url() + '?action=getState')).json();
       if (r.ok) {
         if (typeof r.geminiConfigured === 'boolean') geminiActivo = r.geminiConfigured;
+        if (Array.isArray(r.preventores)) { PREVENTORES = r.preventores; save(LS_PREV, PREVENTORES); }
+        if (r.asignaciones && typeof r.asignaciones === 'object') { ASIG = r.asignaciones; save(LS_ASIG, ASIG); }
         Object.keys(r.intentos).forEach(id => {
           const mapa = {};
           (INTENTOS[id] || []).forEach(x => mapa[x.n] = x);
@@ -2899,6 +3414,37 @@
       await flush();
     } catch (e) { $('sync').textContent = 'No se pudo sincronizar'; }
     recalcular(); render();
+  }
+
+  async function enviarGestionLote(items) {
+    if (!url() || !items || !items.length) return false;
+    try {
+      const r = await post({ action: 'saveGestionLote', items, usuario: load(LS_USER, '') });
+      if (r && r.ok) {
+        if (r.asignaciones && typeof r.asignaciones === 'object') { ASIG = r.asignaciones; save(LS_ASIG, ASIG); }
+        return true;
+      }
+      toast('Error al guardar en Sheets — reintentá con Sincronizar', true);
+    } catch (e) {
+      toast('Error al guardar en Sheets — reintentá con Sincronizar', true);
+    }
+    return false;
+  }
+
+  async function enviarPreventores() {
+    save(LS_PREV, PREVENTORES);
+    if (!url()) return false;
+    try {
+      const r = await post({ action: 'savePreventores', preventores: PREVENTORES });
+      if (r && r.ok) {
+        if (Array.isArray(r.preventores)) { PREVENTORES = r.preventores; save(LS_PREV, PREVENTORES); }
+        return true;
+      }
+      toast('Error al guardar preventores en Sheets — reintentá con Sincronizar', true);
+    } catch (e) {
+      toast('Error al guardar preventores en Sheets — reintentá con Sincronizar', true);
+    }
+    return false;
   }
 
   function abrirConfig() { $('cfgUrl').value = url(); $('cfgUser').value = load(LS_USER, ''); $('dlgCfg').showModal(); }
@@ -2949,9 +3495,132 @@
   window.App = {
     ir(v) {
       vista = v;
+      OP.sel.clear();
+      if (VISTAS_MAS.indexOf(v) >= 0) masAbierto = true;
       resetSubfiltrosLista();
       render();
       if ($('main')) $('main').scrollTop = 0;
+    },
+    togMas() { masAbierto = !masAbierto; renderRail(); },
+    irMetaPaso(paso) {
+      OP.sel.clear();
+      if (paso === 'subir' || paso === 'realizadas') {
+        vista = paso;
+      } else {
+        vista = 'asignar';
+        OP.sub = paso || 'sin_asignar';
+        OP.pag = 1;
+      }
+      render();
+      if ($('main')) $('main').scrollTop = 0;
+    },
+    opSub(k) { OP.sub = k; OP.pag = 1; OP.sel.clear(); render(); },
+    opF(k, val) {
+      OP[k] = val;
+      if (k === 'amb') OP.loc = '';
+      if (k !== 'rmes') OP.pag = 1;
+      render();
+    },
+    opBuscar(val) {
+      F.q = val || '';
+      OP.pag = 1;
+      if ($('qGlobal')) $('qGlobal').value = F.q;
+      clearTimeout(App._opBt);
+      App._opBt = setTimeout(() => {
+        render(true);
+        const f = $('opQ');
+        if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+      }, 200);
+    },
+    opPag(d) { OP.pag = Math.max(1, OP.pag + d); render(); },
+    opSel(id, checked) { if (checked) OP.sel.add(id); else OP.sel.delete(id); render(); },
+    opSelAll(checked) {
+      const lista = listaAsignarOp();
+      const sl = lista.slice((OP.pag - 1) * 50, OP.pag * 50);
+      sl.forEach(v => { if (checked) OP.sel.add(v.id); else OP.sel.delete(v.id); });
+      render();
+    },
+    async opAplicar() {
+      const p = $('abPrev').value, f = $('abFecha').value;
+      if (!p && !f) return toast('Elegí un preventor o una fecha', true);
+      const ids = Array.from(OP.sel);
+      const usuario = load(LS_USER, '');
+      const items = [];
+      const byId = Object.fromEntries(VISITAS.map(v => [v.id, v]));
+      ids.forEach(id => {
+        const it = { id };
+        if (p) { ASIG[id] = p; it.prevId = p; }
+        if (f) {
+          const v = byId[id];
+          const ed = v ? intentoEditable(v) : { n: 1 };
+          const nro = ed.n || 1;
+          it.fechaAgendada = f;
+          it.n = nro;
+          const lista = (INTENTOS[id] || []).slice();
+          const ex = lista.find(x => x.n === nro);
+          if (ex) {
+            ex.fechaAgendada = f;
+            if (usuario) ex.cargadoPor = usuario;
+            ex.ts = new Date().toISOString();
+          } else {
+            lista.push({ n: nro, fechaAgendada: f, fechaReal: '', resultado: '', motivo: '', reprograma: '', adjunto: '', cargadoPor: usuario, ts: new Date().toISOString() });
+          }
+          lista.sort((a, b) => a.n - b.n);
+          INTENTOS[id] = lista;
+        }
+        items.push(it);
+      });
+      if (p) save(LS_ASIG, ASIG);
+      if (f) save(LS_INT, INTENTOS);
+      OP.sel.clear();
+      $('abFecha').value = '';
+      recalcular(); render();
+      toast(ids.length + ' visita(s) actualizadas');
+      enviarGestionLote(items);
+    },
+    opCancelar() { OP.sel.clear(); render(); },
+    subirDrop(files) { agregarArchivosMasiva(files); },
+    exportarRealizadasOp,
+    prevGuardar() {
+      const nom = ($('pNom').value || '').trim();
+      if (!nom) return toast('Falta el nombre del preventor', true);
+      const zona = ($('pZona').value || '').trim();
+      const tel = ($('pTel').value || '').trim();
+      if (OP.editPrev) {
+        const pr = PREVENTORES.find(x => x.id === OP.editPrev);
+        if (pr) Object.assign(pr, { nombre: nom, zona, tel });
+        OP.editPrev = null;
+      } else {
+        PREVENTORES.push({ id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), nombre: nom, zona, tel, activo: true });
+      }
+      toast('Preventor guardado');
+      render();
+      enviarPreventores();
+    },
+    prevEditar(id) { OP.editPrev = id; render(); },
+    prevCancelar() { OP.editPrev = null; render(); },
+    prevToggle(id) {
+      const pr = PREVENTORES.find(x => x.id === id);
+      if (!pr) return;
+      pr.activo = !(pr.activo !== false);
+      render();
+      enviarPreventores();
+    },
+    prevBorrar(id) {
+      PREVENTORES = PREVENTORES.filter(x => x.id !== id);
+      if (OP.editPrev === id) OP.editPrev = null;
+      toast('Preventor eliminado');
+      render();
+      enviarPreventores();
+    },
+    prevRapido() {
+      const nom = prompt('Nombre y apellido del preventor');
+      if (!nom || !nom.trim()) return;
+      const p = { id: 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5), nombre: nom.trim(), zona: '', tel: '', activo: true };
+      PREVENTORES.push(p);
+      if ($('fPrev')) $('fPrev').innerHTML = opcionesPrevHTML(p.id, '— sin asignar —');
+      renderRail();
+      enviarPreventores();
     },
     irLista(v, optsLista) {
       vista = v;
@@ -3111,7 +3780,7 @@
     abmLimpiar() { Object.assign(ABM_F, { lote: '', tipo: '', ambito: '', meses: [], q: '', pagina: 1 }); renderHistorialABM(); },
     exportarHistorialABM,
     sincronizar, abrirConfig, guardarConfig, exportar,
-    _estado: () => ({ VISITAS, BAJAS_DISCONTINUADAS, ORIGINALES_MODIFICADAS, INTENTOS, COLA, LOTE, PADRON_LOCAL, PADRON_UI, ABM_LOCAL, ULTIMO_LOTE_ABM, geminiActivo, F, LOG, ABM_F, vista, subTab })
+    _estado: () => ({ VISITAS, BAJAS_DISCONTINUADAS, ORIGINALES_MODIFICADAS, INTENTOS, COLA, LOTE, PADRON_LOCAL, PADRON_UI, ABM_LOCAL, ULTIMO_LOTE_ABM, PREVENTORES, ASIG, OP, geminiActivo, F, LOG, ABM_F, vista, subTab })
   };
   /* ---------- HINT FLOTANTE DE OBSERVACIONES ---------- */
   function buscarPorIdCualquiera(id) {
