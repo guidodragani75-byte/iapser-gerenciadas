@@ -689,6 +689,7 @@
       ${item('asignar', '📋', 'Asignar y programar', nAbiertasOp)}
       ${item('subir', '📄', 'Subir PDFs', nSubirOp, true)}
       ${item('realizadas', '✅', 'Realizadas', nRealOp)}
+      <button type="button" class="nav" onclick="App.abrirNota()"><span>🖨️</span><span>Nota de Gestión</span></button>
       <div class="nav-mas-box">
         <button type="button" class="nav ${VISTAS_MAS.indexOf(vista) >= 0 && !showMas ? 'on' : ''}" onclick="App.togMas()"><span>⋯</span><span>Más ${showMas ? '▴' : '▾'}</span></button>
         ${showMas ? `<div class="nav-sub">
@@ -2016,7 +2017,10 @@
     $('main').innerHTML = `
       <div class="page-head" style="margin-bottom:10px">
         <div><h1>Realizadas</h1><div class="sub">Visitas cerradas con PDF. Las de <b>Dic-26 a Abr-27</b> son las que suman a la meta de 2.400.</div></div>
-        <button type="button" class="btn sec sm" onclick="App.exportarRealizadasOp()">⬇ Exportar CSV</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn sm" onclick="App.abrirNota()">🖨️ Nota de Gestión</button>
+          <button type="button" class="btn sec sm" onclick="App.exportarRealizadasOp()">⬇ Exportar CSV</button>
+        </div>
       </div>
       <div class="op-chips">${chips.map(([k, l]) => `<button type="button" class="op-chip ${OP.rmes === k ? 'on' : ''}" onclick="App.opF('rmes','${k}')">${l}</button>`).join('')}</div>
       <div class="op-tw">
@@ -2055,6 +2059,84 @@
     a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     a.download = 'realizadas_' + OP.rmes + '_' + C.hoyISO() + '.csv';
     a.click();
+  }
+
+  /* ---------- NOTA DE GESTIÓN POR PERÍODO (COLONIA SUIZA) ---------- */
+  let NOTA_CACHE = [];
+
+  function opcionesNotaActuales() {
+    const sel = $('notaPeriodo') ? $('notaPeriodo').value : '';
+    const esRango = sel === '__rango__';
+    return {
+      modo: esRango ? 'rango' : 'mes',
+      ym: esRango ? '' : sel,
+      desde: $('notaDesde') ? $('notaDesde').value : '',
+      hasta: $('notaHasta') ? $('notaHasta').value : '',
+      fechaISO: ($('notaFecha') && $('notaFecha').value) ? $('notaFecha').value : C.hoyISO(),
+      incluirFirma: $('notaFirma') ? $('notaFirma').checked : true
+    };
+  }
+
+  function abrirNota() {
+    const N = window.SegNota;
+    if (!N || !$('dlgNota')) return toast('Módulo de Nota de Gestión no disponible', true);
+    NOTA_CACHE = N.recolectarVisitasConPdf(VISITAS_TODAS, HIST_VISITAS, C);
+    const periodos = N.periodosDisponibles(NOTA_CACHE);
+    const sel = $('notaPeriodo');
+    sel.innerHTML = periodos.map(p =>
+      `<option value="${esc(p.ym)}">${esc(p.label)} (${p.count} con PDF)</option>`
+    ).join('') + '<option value="__rango__">Período personalizado (Desde / Hasta)…</option>';
+
+    if (OP.rmes && /^\d{4}-\d{2}$/.test(OP.rmes) && periodos.some(p => p.ym === OP.rmes)) {
+      sel.value = OP.rmes;
+    } else if (periodos.length) {
+      sel.value = periodos[0].ym;
+    } else {
+      sel.value = '__rango__';
+    }
+    if ($('notaFecha') && !$('notaFecha').value) $('notaFecha').value = C.hoyISO();
+    if ($('notaDesde') && !$('notaDesde').value) $('notaDesde').value = C.hoyISO().slice(0, 8) + '01';
+    if ($('notaHasta') && !$('notaHasta').value) $('notaHasta').value = C.hoyISO();
+    actualizarVistaNota();
+    $('dlgNota').showModal();
+  }
+
+  function actualizarVistaNota() {
+    const N = window.SegNota;
+    if (!N) return;
+    const opts = opcionesNotaActuales();
+    if ($('notaRangoWrap')) $('notaRangoWrap').style.display = opts.modo === 'rango' ? 'flex' : 'none';
+    const items = N.filtrarPorPeriodo(NOTA_CACHE, opts);
+    const m = N.calcularMetricas(items);
+    if ($('notaKpis')) {
+      $('notaKpis').innerHTML =
+        `<span class="pill p-ag">Total con PDF: <b>${fmt(m.total)}</b></span>` +
+        `<span class="pill p-ok">Efectivas: <b>${fmt(m.efectivas)}</b></span>` +
+        `<span class="pill p-bad">Fallidas: <b>${fmt(m.fallidas)}</b></span>` +
+        `<span class="pill p-sin">Siniestros AT/EP: <b>${fmt(m.totalSiniestros)}</b></span>`;
+    }
+    if ($('notaResumen')) {
+      $('notaResumen').textContent = m.total
+        ? `${fmt(m.total)} visitas con constancia PDF listas para imprimir (Hoja 1 vertical + tabla apaisada)`
+        : 'No hay visitas con constancia PDF en este período';
+    }
+    if ($('btnImprimirNota')) $('btnImprimirNota').disabled = m.total === 0;
+    const frame = $('notaPreview');
+    if (frame) frame.srcdoc = N.generarHTML(items, Object.assign({}, opts, { paraImprimir: false }));
+  }
+
+  function imprimirNota() {
+    const N = window.SegNota;
+    if (!N) return;
+    const opts = opcionesNotaActuales();
+    const items = N.filtrarPorPeriodo(NOTA_CACHE, opts);
+    if (!items.length) return toast('No hay visitas con PDF en el período seleccionado', true);
+    const htmlDoc = N.generarHTML(items, Object.assign({}, opts, { paraImprimir: true }));
+    const w = window.open('', '_blank');
+    if (!w) return toast('El navegador bloqueó la ventana de impresión. Permití pop-ups para imprimir.', true);
+    w.document.open();
+    w.document.write(htmlDoc);
+    w.document.close();
   }
 
   function renderPreventores() {
@@ -2390,6 +2472,63 @@
     else el.innerHTML = 'Motor de detección: <strong>Híbrido (Gemini IA si está configurado en Apps Script, o PDF.js + Tesseract local)</strong>.';
   }
 
+  function normCuitMasiva(s) {
+    return String(s || '').replace(/\D/g, '');
+  }
+
+  function empresasUnicasMasiva() {
+    const mapa = new Map();
+    VISITAS.forEach(v => {
+      const c = normCuitMasiva(v.cuit);
+      if (c && !mapa.has(c)) mapa.set(c, { cuit: c, empleador: String(v.empleador || '').trim() });
+    });
+    return Array.from(mapa.values()).sort((a, b) => a.empleador.localeCompare(b.empleador, 'es'));
+  }
+
+  function poblarDatalistEmpresasMasiva() {
+    const dl = $('dlEmpresasMasiva');
+    if (!dl) return;
+    dl.innerHTML = empresasUnicasMasiva().map(e => `<option value="${esc(e.empleador)} (${esc(e.cuit)})"></option>`).join('');
+  }
+
+  function etiquetaEmpresaMasiva(cuit) {
+    const c = normCuitMasiva(cuit);
+    if (!c) return '';
+    const v = VISITAS.find(x => normCuitMasiva(x.cuit) === c);
+    return v ? `${String(v.empleador || '').trim()} (${c})` : c;
+  }
+
+  function resolverCuitDesdeTexto(val) {
+    const s = String(val || '').trim();
+    if (!s) return '';
+    const emps = empresasUnicasMasiva();
+    const mCuit = s.match(/(?:^|\D)(\d{2})-?(\d{8})-?(\d)(?:\D|$)/);
+    if (mCuit) {
+      const c = mCuit[1] + mCuit[2] + mCuit[3];
+      if (emps.some(e => e.cuit === c)) return c;
+    }
+    const norm = C.sinTildes(s).toLowerCase();
+    const exactos = emps.filter(e => C.sinTildes(e.empleador).toLowerCase() === norm);
+    return exactos.length === 1 ? exactos[0].cuit : '';
+  }
+
+  function buscarVisitasPorEmpresa(cuit) {
+    const c = normCuitMasiva(cuit);
+    if (!c) return [];
+    return VISITAS.filter(v => normCuitMasiva(v.cuit) === c).slice().sort((a, b) => {
+      const na = parseInt(a.nroEstab, 10), nb = parseInt(b.nroEstab, 10);
+      const va = isNaN(na) ? 999999 : na, vb = isNaN(nb) ? 999999 : nb;
+      if (va !== vb) return va - vb;
+      if (!!a.cerrada !== !!b.cerrada) return a.cerrada ? 1 : -1;
+      return (a.plazo || '9').localeCompare(b.plazo || '9');
+    });
+  }
+
+  function opcionesHtmlEstabMasiva(ops, selectedId) {
+    return '<option value="">— Seleccioná un establecimiento —</option>' +
+      ops.map(v => `<option value="${esc(v.id)}" ${v.id === selectedId ? 'selected' : ''}>CI ${esc(v.nroEstab)} · ${esc(v.establecimiento || v.localidad || 'Sin nombre')} (${esc(v.cohorte)} · ${esc(C.formatearTareas(v.tareas).slice(0, 40))})${v.cerrada ? ' [Cerrada]' : ''}</option>`).join('');
+  }
+
   function abrirMasiva() {
     if (!dropBound) {
       const dz = $('dropMasiva');
@@ -2398,6 +2537,7 @@
       dz.addEventListener('drop', e => { if (e.dataTransfer && e.dataTransfer.files) agregarArchivosMasiva(e.dataTransfer.files); });
       dropBound = true;
     }
+    poblarDatalistEmpresasMasiva();
     actualizarBadgeMotor();
     renderMasiva();
     renderPreviewMasiva(true);
@@ -2421,7 +2561,7 @@
         uid: 'b_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
         file, nombre: file.name, blobUrl: URL.createObjectURL(file), status: 'analizando', source: '', base64: '',
         cuit: '', nroEstab: '', fechaReal: '', resultado: 'Efectiva', motivo: '', reprograma: 'No',
-        visitaId: '', filtro: '', candidatos: [], error: ''
+        cuitSel: '', empresaTxt: '', visitaId: '', candidatos: [], error: ''
       };
       LOTE.push(item);
       nuevos.push(item);
@@ -2442,8 +2582,9 @@
         item.motivo = det.motivoFallida || '';
         item.reprograma = 'No';
         item.candidatos = det.candidatos || [];
+        item.cuitSel = det.cuit || (det.match ? det.match.cuit : '');
+        item.empresaTxt = item.cuitSel ? etiquetaEmpresaMasiva(item.cuitSel) : '';
         item.visitaId = det.match ? det.match.id : '';
-        item.filtro = det.cuit || '';
         item.status = 'listo';
       } catch (e) {
         item.status = 'listo';
@@ -2452,17 +2593,6 @@
       actualizarBadgeMotor();
       renderMasiva();
     }
-  }
-
-  function buscarOpcionesVisita(q, cuit) {
-    const term = C.sinTildes((q || cuit || '').trim()).toLowerCase();
-    let arr = VISITAS;
-    if (term) {
-      arr = VISITAS.filter(v => C.sinTildes([v.cuit, v.empleador, v.contrato, v.nroEstab, v.localidad, v.tareas].join(' ')).toLowerCase().indexOf(term) >= 0);
-    } else {
-      arr = VISITAS.filter(v => !v.cerrada);
-    }
-    return arr.slice(0, 60);
   }
 
   function renderMasiva() {
@@ -2483,20 +2613,20 @@
       if (it.status === 'error' && !it.base64) {
         return `<div class="bitem bad"><div class="bitem-head"><strong>${esc(it.nombre)}</strong><div>${badge} <button type="button" class="btn sec sm" onclick="App.quitarLote('${it.uid}')">✕</button></div></div></div>`;
       }
-      const opciones = buscarOpcionesVisita(it.filtro, it.cuit);
-      const selVisita = opciones.map(v => `<option value="${esc(v.id)}" ${v.id === it.visitaId ? 'selected' : ''}>${esc(v.cuit)} · ${esc(v.empleador)} · Estab ${esc(v.nroEstab)} (${esc(v.cohorte)} · ${esc(C.formatearTareas(v.tareas).slice(0, 38))})</option>`).join('');
+      const ops = it.cuitSel ? buscarVisitasPorEmpresa(it.cuitSel) : [];
       const cls = (it.status === 'subido' ? 'ok' : (it.error ? 'bad' : '')) + (it.uid === previewUid ? ' active' : '');
       const dis = (it.status === 'subiendo' || it.status === 'subido') ? 'disabled' : '';
+      const tieneEstab = it.nroEstab !== '' && it.nroEstab != null;
       return `<div class="bitem ${cls}" data-uid="${it.uid}">
         <div class="bitem-head">
-          <div style="cursor:pointer" onclick="App.verPdfLote('${it.uid}')"><strong>📄 ${esc(it.nombre)}</strong> ${it.cuit ? `<span class="note">CUIT: ${esc(it.cuit)}${it.nroEstab ? ' · Estab ' + esc(it.nroEstab) : ''}</span>` : ''}</div>
+          <div style="cursor:pointer" onclick="App.verPdfLote('${it.uid}')"><strong>📄 ${esc(it.nombre)}</strong> ${it.cuit ? `<span class="note">CUIT: ${esc(it.cuit)}${tieneEstab ? ' · CI ' + esc(it.nroEstab) : ''}</span>` : ''}</div>
           <div>${badge} <button type="button" class="btn sec sm" onclick="App.verPdfLote('${it.uid}')">👁 Ver</button> <button type="button" class="btn sec sm" ${dis} onclick="App.quitarLote('${it.uid}')">✕</button></div>
         </div>
         ${it.error && it.status !== 'subido' ? `<div class="venc" style="font-size:12px;margin-bottom:6px">${esc(it.error)}</div>` : ''}
         <div class="row2">
-          <div><label>Filtrar visita (CUIT, empleador o N° estab)</label><input ${dis} value="${esc(it.filtro)}" placeholder="Tipeá CUIT o empleador…" oninput="App.updLote('${it.uid}','filtro',this.value,true)"></div>
-          <div><label>Visita destino (${opciones.length} coincidencia/s)</label>
-            <select ${dis} onchange="App.updLote('${it.uid}','visitaId',this.value)"><option value="">— Seleccioná una visita —</option>${selVisita}</select></div>
+          <div><label>Razón Social / Empresa</label><input type="search" list="dlEmpresasMasiva" data-emp-uid="${it.uid}" ${dis} value="${esc(it.empresaTxt || '')}" placeholder="Tipeá razón social o CUIT…" oninput="App.updLote('${it.uid}','empresa',this.value)"></div>
+          <div><label data-estab-lbl="${it.uid}">Establecimiento / CI${it.cuitSel ? ' (' + ops.length + ')' : ''}</label>
+            <select data-estab-sel="${it.uid}" ${dis || !it.cuitSel ? 'disabled' : ''} onchange="App.updLote('${it.uid}','visitaId',this.value)">${it.cuitSel ? opcionesHtmlEstabMasiva(ops, it.visitaId) : '<option value="">— Elegí primero una empresa —</option>'}</select></div>
         </div>
         <div class="row3">
           <div><label>Fecha real de visita</label><input type="date" ${dis} max="${C.hoyISO()}" value="${esc(it.fechaReal)}" onchange="App.updLote('${it.uid}','fechaReal',this.value)"></div>
@@ -2513,25 +2643,39 @@
     $('btnSubirLote').disabled = listos.length === 0 || LOTE.some(x => x.status === 'analizando' || x.status === 'subiendo');
   }
 
-  function updLote(uid, k, val, soloSelect) {
+  function updLote(uid, k, val) {
     const it = LOTE.find(x => x.uid === uid);
     if (!it) return;
+    if (k === 'empresa') {
+      it.empresaTxt = val;
+      it.error = '';
+      const nuevoCuit = resolverCuitDesdeTexto(val);
+      if (normCuitMasiva(nuevoCuit) !== normCuitMasiva(it.cuitSel)) {
+        it.cuitSel = nuevoCuit;
+        const ops = nuevoCuit ? buscarVisitasPorEmpresa(nuevoCuit) : [];
+        let elegido = null;
+        if (ops.length && it.nroEstab !== '' && it.nroEstab != null) {
+          const eStr = String(parseInt(it.nroEstab, 10));
+          elegido = ops.find(v => !v.cerrada && String(parseInt(v.nroEstab, 10)) === eStr)
+            || ops.find(v => String(parseInt(v.nroEstab, 10)) === eStr)
+            || null;
+        }
+        if (!elegido && ops.length === 1) elegido = ops[0];
+        it.visitaId = elegido ? elegido.id : '';
+        const lbl = document.querySelector(`[data-estab-lbl="${uid}"]`);
+        const sel = document.querySelector(`[data-estab-sel="${uid}"]`);
+        if (lbl) lbl.textContent = 'Establecimiento / CI' + (nuevoCuit ? ' (' + ops.length + ')' : '');
+        if (sel) {
+          sel.disabled = !nuevoCuit;
+          sel.innerHTML = nuevoCuit ? opcionesHtmlEstabMasiva(ops, it.visitaId) : '<option value="">— Elegí primero una empresa —</option>';
+          sel.value = it.visitaId || '';
+        }
+      }
+      return;
+    }
     it[k] = val;
     it.error = '';
-    if (k === 'filtro') {
-      const ops = buscarOpcionesVisita(val, '');
-      if (ops.length === 1) it.visitaId = ops[0].id;
-    }
-    if (soloSelect) {
-      const act = document.activeElement;
-      const pos = act ? act.selectionStart : null;
-      renderMasiva();
-      const inputs = $('masivaLista').querySelectorAll('input[placeholder*="Tipeá"]');
-      const idx = LOTE.findIndex(x => x.uid === uid);
-      if (inputs[idx]) { inputs[idx].focus(); if (pos != null) inputs[idx].setSelectionRange(pos, pos); }
-    } else {
-      renderMasiva();
-    }
+    renderMasiva();
   }
 
   function quitarLote(uid) {
@@ -3779,6 +3923,7 @@
     abmPag(d) { ABM_F.pagina = Math.max(1, ABM_F.pagina + d); renderHistorialABM(); },
     abmLimpiar() { Object.assign(ABM_F, { lote: '', tipo: '', ambito: '', meses: [], q: '', pagina: 1 }); renderHistorialABM(); },
     exportarHistorialABM,
+    abrirNota, actualizarVistaNota, imprimirNota,
     sincronizar, abrirConfig, guardarConfig, exportar,
     _estado: () => ({ VISITAS, BAJAS_DISCONTINUADAS, ORIGINALES_MODIFICADAS, INTENTOS, COLA, LOTE, PADRON_LOCAL, PADRON_UI, ABM_LOCAL, ULTIMO_LOTE_ABM, PREVENTORES, ASIG, OP, geminiActivo, F, LOG, ABM_F, vista, subTab })
   };
@@ -3832,7 +3977,7 @@
     document.addEventListener('scroll', ocultarObsTip, true);
   }
 
-  window.dlgVisita = $('dlgVisita'); window.dlgCfg = $('dlgCfg'); window.dlgMasiva = $('dlgMasiva'); window.dlgPadron = $('dlgPadron'); window.dlgResumenABM = $('dlgResumenABM');
+  window.dlgVisita = $('dlgVisita'); window.dlgCfg = $('dlgCfg'); window.dlgMasiva = $('dlgMasiva'); window.dlgPadron = $('dlgPadron'); window.dlgResumenABM = $('dlgResumenABM'); window.dlgNota = $('dlgNota');
   $('dlgVisita').addEventListener('close', () => {
     if (blobUrlIndividual) { URL.revokeObjectURL(blobUrlIndividual); blobUrlIndividual = ''; }
     $('dlgVisita').classList.remove('wide');

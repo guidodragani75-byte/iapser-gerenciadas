@@ -441,6 +441,7 @@
         </div>
         <input type="file" id="inMasiva" multiple accept="application/pdf,.pdf" style="display:none" onchange="App.agregarArchivosMasiva(this.files); this.value=''">
         <div id="masivaLista"></div>
+        <datalist id="dlEmpresasMasiva"></datalist>
       </div>
       <div class="pdf-pane" id="masivaPreview">
         <div class="pdf-pane-head"><span>Previsualización de PDF</span></div>
@@ -494,6 +495,46 @@
   </div>
 </dialog>
 
+<dialog id="dlgNota" class="wide">
+  <div class="mh">
+    <div><strong>Nota de Gestión de Prevención (Colonia Suiza)</strong><div style="font-size:11.5px;color:#cbd5e1">Incluye únicamente visitas cerradas con constancia PDF · Membrete, firma y tabla apaisada</div></div>
+    <button class="btn sec sm" onclick="dlgNota.close()">✕</button>
+  </div>
+  <div class="mb">
+    <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:10px">
+      <div style="min-width:210px;flex:1">
+        <label style="margin-top:0">Período</label>
+        <select id="notaPeriodo" onchange="App.actualizarVistaNota()"></select>
+      </div>
+      <div id="notaRangoWrap" style="display:none;gap:8px;align-items:flex-end">
+        <div>
+          <label style="margin-top:0">Desde</label>
+          <input type="date" id="notaDesde" onchange="App.actualizarVistaNota()">
+        </div>
+        <div>
+          <label style="margin-top:0">Hasta</label>
+          <input type="date" id="notaHasta" onchange="App.actualizarVistaNota()">
+        </div>
+      </div>
+      <div style="min-width:155px">
+        <label style="margin-top:0">Fecha de la nota</label>
+        <input type="date" id="notaFecha" onchange="App.actualizarVistaNota()">
+      </div>
+      <label style="display:flex;align-items:center;gap:6px;margin:0 0 8px 4px;font-weight:600;cursor:pointer;white-space:nowrap">
+        <input type="checkbox" id="notaFirma" checked onchange="App.actualizarVistaNota()" style="width:auto;margin:0">
+        Incluir firma
+      </label>
+    </div>
+    <div id="notaKpis" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px"></div>
+    <iframe id="notaPreview" title="Vista previa de Nota de Gestión" style="width:100%;height:52vh;border:1px solid #cbd5e1;border-radius:8px;background:#fff"></iframe>
+  </div>
+  <div class="mf">
+    <span class="note" id="notaResumen" style="margin-right:auto"></span>
+    <button class="btn sec" onclick="dlgNota.close()">Cerrar</button>
+    <button class="btn" id="btnImprimirNota" onclick="App.imprimirNota()">🖨️ Imprimir / Guardar PDF</button>
+  </div>
+</dialog>
+
 <dialog id="dlgCfg"><div class="mh"><strong>Configuración</strong><button class="btn sec sm" onclick="dlgCfg.close()">✕</button></div>
   <div class="mb">
     <label>URL de la Web App (Apps Script, termina en /exec)</label><input id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec">
@@ -507,8 +548,10 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="core.js?v=20261217-1"></script>
-<script src="ocr.js?v=20261217-1"></script>
+<script src="ocr.js?v=20261217-3"></script>
 <script src="datos.js?v=20261217-1"></script>
-<script src="app.js?v=20261217-1"></script>
+<script src="nota_assets.js?v=20261217-2"></script>
+<script src="nota.js?v=20261217-2"></script>
+<script src="app.js?v=20261217-3"></script>
 </body>
 </html>
