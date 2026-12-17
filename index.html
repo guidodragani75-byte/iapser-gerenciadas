@@ -13,6 +13,7 @@
   <script src="chart.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="seguimiento/ocr.js?v=20261217-1"></script>
   
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -1965,6 +1966,9 @@
     </div>
 
     <div class="modal-body" style="display:flex; flex-direction:column; gap:14px;">
+      <div id="masivaMotorBadge" style="font-size:12px; padding:8px 12px; background:#EBF3F5; border:1px solid #B8D4DC; border-radius:2px; color:#0F4C5C;">
+        Motor de detección: verificando…
+      </div>
       <!-- SELECTOR / INDICADOR DE EMPRESA DEL LOTE -->
       <div style="background:#F8F9F7; border:1px solid #D5D8D3; padding:12px 16px; border-radius:2px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
@@ -5565,11 +5569,59 @@ async function guardarNuevaTarea(e) {
 // =========================================================================
 // ALTA MASIVA Y OCR (POR CUIT / EMPRESA CON DOBLE GUARDADO EN DRIVE)
 // =========================================================================
+const URL_OCR_SEGUIMIENTO_DEFAULT = 'https://script.google.com/macros/s/AKfycbw8JBrmXonEGfn0ypWzXRaVrzuPdi8CNN4sqRVtOFvWpKvu1Jeq5_IRyPXN84lX8xqilQ/exec';
+let GEMINI_ACTIVO_MASIVA = null; // null = sin verificar, true/false según backend
 let EMPRESA_LOTE_ACTIVA = null;
 let ESTABLECIMIENTOS_LOTE = [];
 
+function obtenerUrlApiOcr() {
+  try {
+    const raw = localStorage.getItem('SEG_URL_V1');
+    if (raw) {
+      let val = raw;
+      try {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed === 'string') val = parsed;
+      } catch (e) { /* usar raw */ }
+      if (typeof val === 'string' && val.trim()) return val.trim();
+    }
+  } catch (e) { /* ignore storage errors */ }
+  return URL_OCR_SEGUIMIENTO_DEFAULT;
+}
+
+function actualizarBadgeMotorMasiva() {
+  const el = document.getElementById('masivaMotorBadge');
+  if (!el) return;
+  if (GEMINI_ACTIVO_MASIVA === true) {
+    el.innerHTML = '✨ <strong>Motor activo: Gemini IA</strong> (misma API de Seguimiento) + respaldo local PDF.js / Tesseract. Las imágenes usan Tesseract local.';
+  } else if (GEMINI_ACTIVO_MASIVA === false) {
+    el.innerHTML = '<strong>Motor activo: PDF.js + Tesseract OCR local</strong> (para activar Gemini IA agregá <code>GEMINI_API_KEY</code> en el Apps Script de Seguimiento).';
+  } else {
+    el.innerHTML = 'Motor de detección: <strong>Híbrido (Gemini IA vía Seguimiento si está configurado, o PDF.js + Tesseract local)</strong>.';
+  }
+}
+
+async function verificarEstadoGeminiMasiva() {
+  try {
+    const resp = await fetch(obtenerUrlApiOcr() + '?action=ping');
+    const r = await resp.json();
+    if (r && typeof r.geminiConfigured === 'boolean') {
+      const prev = GEMINI_ACTIVO_MASIVA;
+      GEMINI_ACTIVO_MASIVA = r.geminiConfigured;
+      if (GEMINI_ACTIVO_MASIVA === true && prev !== true && window.SegOCR && typeof window.SegOCR.resetGeminiCache === 'function') {
+        window.SegOCR.resetGeminiCache();
+      }
+    }
+  } catch (e) {
+    /* mantener estado previo si no hay conexión */
+  }
+  actualizarBadgeMotorMasiva();
+}
+
 function abrirModalAltaMasiva() {
   document.getElementById('modalAltaMasiva').style.display = 'flex';
+  actualizarBadgeMotorMasiva();
+  verificarEstadoGeminiMasiva();
   LOTE_MASIVO = [];
   EMPRESA_LOTE_ACTIVA = null;
   ESTABLECIMIENTOS_LOTE = [];
@@ -5725,7 +5777,7 @@ async function cargarArchivosLote(archivos) {
 
   document.getElementById('listaDetecciones').style.display = 'block';
   const contenedor = document.getElementById('contenedorItemsMasivos');
-  contenedor.innerHTML = '<div style="color:#5B6670; font-size:13px; padding:16px; text-align:center;">⌛ Analizando documentos con OCR y generando vistas previas...</div>';
+  contenedor.innerHTML = '<div style="color:#5B6670; font-size:13px; padding:16px; text-align:center;">⌛ Analizando documentos (Gemini IA / OCR local) y generando vistas previas...</div>';
 
   const pdfsDaniados = [];
   for (let i = 0; i < archivosValidos.length; i++) {
@@ -5751,6 +5803,7 @@ async function cargarArchivosLote(archivos) {
     asignarEstablecimientoAItem(item);
   });
 
+  actualizarBadgeMotorMasiva();
   renderizarItemsLote();
   const itemsSubibles = LOTE_MASIVO.filter(it => !it.pdfCorrupto);
   document.getElementById('btnConfirmarLote').disabled = (itemsSubibles.length === 0);
@@ -5763,12 +5816,36 @@ async function analizarDocumentoOCR(file) {
   const base64Clean = valRes.base64Clean || null;
   const numPages = valRes.numPages || 1;
   const isPdf = esArchivoPdf(file);
+  let ocrSource = valRes.pdfCorrupto ? 'error' : (textoExtraido.trim().length >= 30 ? 'pdf_texto' : 'nombre');
+  let estabDetectado = '';
+  let detGemini = null;
+
+  // 1. PDF válido: usar motor híbrido compartido de Seguimiento (Gemini IA -> PDF.js/Tesseract -> nombre)
+  if (isPdf && !valRes.pdfCorrupto && window.SegOCR) {
+    try {
+      const det = await window.SegOCR.analizarPDF(file, {
+        backendUrl: obtenerUrlApiOcr(),
+        base64: base64Clean,
+        useGemini: GEMINI_ACTIVO_MASIVA !== false && file.size <= 15 * 1024 * 1024
+      });
+      if (det) {
+        ocrSource = det.source || ocrSource;
+        if (det.source === 'gemini') GEMINI_ACTIVO_MASIVA = true;
+        detGemini = det;
+      }
+    } catch (err) {
+      console.warn('SegOCR analizarPDF error:', err);
+    }
+  }
 
   // 2. OCR en Imágenes (WhatsApp JPG/PNG) mediante Tesseract.js si está cargado
-  if (!isPdf && file.type.startsWith('image/') && window.Tesseract) {
+  if (!isPdf && !valRes.pdfCorrupto && file.type.startsWith('image/') && window.Tesseract) {
     try {
       const { data: { text } } = await Tesseract.recognize(file, 'spa');
-      textoExtraido += ' ' + text;
+      if (text && text.trim()) {
+        textoExtraido += ' ' + text;
+        ocrSource = 'ocr_local';
+      }
     } catch(err) {
       console.warn('Tesseract OCR fallback error:', err);
     }
@@ -5793,6 +5870,19 @@ async function analizarDocumentoOCR(file) {
     const y = matchFecha[3];
     fechaDetectadaStr = d + '/' + m + '/' + y;
     fechaISO = y + '-' + m + '-' + d;
+  }
+
+  // Priorizar campos detectados por Gemini / SegOCR
+  if (detGemini) {
+    if (detGemini.cuit) cuitDetectado = detGemini.cuit;
+    if (detGemini.nroEstab !== '' && detGemini.nroEstab != null) {
+      estabDetectado = String(detGemini.nroEstab);
+    }
+    if (detGemini.fechaReal && /^\d{4}-\d{2}-\d{2}$/.test(detGemini.fechaReal)) {
+      const partesFecha = detGemini.fechaReal.split('-');
+      fechaISO = detGemini.fechaReal;
+      fechaDetectadaStr = partesFecha[2] + '/' + partesFecha[1] + '/' + partesFecha[0];
+    }
   }
 
   // Detección de Tarea (de entre las 13 autorizadas, usando límites de palabra \b para evitar falsos positivos)
@@ -5842,6 +5932,8 @@ async function analizarDocumentoOCR(file) {
     fileBase64: base64Clean,
     mimeType: valRes.mimeType || file.type || 'application/pdf',
     cuitDetectado: cuitDetectado,
+    estabDetectado: estabDetectado,
+    ocrSource: ocrSource,
     corpusTexto: corpus,
     fechaVisitaStr: fechaDetectadaStr,
     fechaISO: fechaISO,
@@ -5860,18 +5952,29 @@ function asignarEstablecimientoAItem(item) {
     return;
   }
 
-  // 1. Intentar matching con el texto extraído (OCR) exigiendo prefijo explícito (ESTAB, ESTABLECIMIENTO, PLANTA, SEDE, SUCURSAL, OBRA)
+  // 0. Priorizar establecimiento detectado por Gemini / SegOCR
   let estabElegido = null;
+  if (item.estabDetectado !== '' && item.estabDetectado != null) {
+    const numDet = parseInt(String(item.estabDetectado).replace(/\D/g, ''), 10);
+    if (!isNaN(numDet)) {
+      const nroDetStr = String(numDet);
+      estabElegido = ESTABLECIMIENTOS_LOTE.find(e => String(parseInt(String(e.nroEstab || '').replace(/\D/g, ''), 10)) === nroDetStr) || null;
+    }
+  }
+
+  // 1. Intentar matching con el texto extraído (OCR) exigiendo prefijo explícito (ESTAB, ESTABLECIMIENTO, PLANTA, SEDE, SUCURSAL, OBRA)
   const corpus = quitarTildes(item.corpusTexto || '').toUpperCase();
 
-  for (let i = 0; i < ESTABLECIMIENTOS_LOTE.length; i++) {
-    const e = ESTABLECIMIENTOS_LOTE[i];
-    const nro = String(e.nroEstab || '').replace(/\D/g, '');
-    if (!nro) continue;
-    const regexNro = new RegExp('\\b(?:ESTAB(?:LECIMIENTO)?|PLANTA|SEDE|SUCURSAL|OBRA)(?:\\s*(?:N(?:RO|º|°)?|#)?)?[\\s.:#-]*0*' + nro + '\\b', 'i');
-    if (regexNro.test(corpus)) {
-      estabElegido = e;
-      break;
+  if (!estabElegido) {
+    for (let i = 0; i < ESTABLECIMIENTOS_LOTE.length; i++) {
+      const e = ESTABLECIMIENTOS_LOTE[i];
+      const nro = String(e.nroEstab || '').replace(/\D/g, '');
+      if (!nro) continue;
+      const regexNro = new RegExp('\\b(?:ESTAB(?:LECIMIENTO)?|PLANTA|SEDE|SUCURSAL|OBRA)(?:\\s*(?:N(?:RO|º|°)?|#)?)?[\\s.:#-]*0*' + nro + '\\b', 'i');
+      if (regexNro.test(corpus)) {
+        estabElegido = e;
+        break;
+      }
     }
   }
 
@@ -5962,6 +6065,13 @@ function renderizarItemsLote() {
       ? `<div style="font-size:11px; color:#922B21; font-weight:600; margin-top:2px;">⚠️ ${escapeHtml(item.errorMsg || 'Archivo PDF dañado o ilegible.')}</div>`
       : '';
 
+    const etiquetaMotorHtml = item.pdfCorrupto ? '' : (
+      item.ocrSource === 'gemini' ? '<span style="font-size:10px; font-weight:600; padding:1px 6px; border-radius:2px; background:#EBF3F5; color:#0F4C5C; border:1px solid #B8D4DC;">✨ Gemini IA</span>'
+      : item.ocrSource === 'ocr_local' ? '<span style="font-size:10px; font-weight:600; padding:1px 6px; border-radius:2px; background:#F0F1EE; color:#374151; border:1px solid #D5D8D3;">OCR local</span>'
+      : item.ocrSource === 'pdf_texto' ? '<span style="font-size:10px; font-weight:600; padding:1px 6px; border-radius:2px; background:#F0F1EE; color:#374151; border:1px solid #D5D8D3;">Texto PDF</span>'
+      : '<span style="font-size:10px; font-weight:600; padding:1px 6px; border-radius:2px; background:#F0F1EE; color:#5B6670; border:1px solid #D5D8D3;">Nombre</span>'
+    );
+
     card.innerHTML = `
       <!-- Fila Superior: Archivo y Quitar -->
       <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -5970,6 +6080,7 @@ function renderizarItemsLote() {
           <div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
               <strong style="font-size:13px; color:#17202A;">${escapeHtml(item.fileName)}</strong>
+              ${etiquetaMotorHtml}
               ${!item.pdfCorrupto ? `<button type="button" class="chip" onclick="abrirVisorDesdeLote(${idx})" style="min-height:22px; padding:0 8px; font-size:10px; color:#0F4C5C; border-color:#B8D4DC; background:#EBF3F5;">🔍 Ampliar</button>` : ''}
             </div>
             <div style="font-size:11px; color:#5B6670;">${(item.fileSize / 1024).toFixed(1)} KB · ${item.isPdf ? ('PDF · ' + (item.numPages || 1) + (item.numPages === 1 ? ' página' : ' páginas')) : 'Imagen'} · CUIT archivo: <strong>${item.cuitDetectado || 'No detectado'}</strong></div>
