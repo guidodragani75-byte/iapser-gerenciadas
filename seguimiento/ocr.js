@@ -24,6 +24,8 @@
 
   function extraerEstab(texto) {
     const s = String(texto || '');
+    const mCI = s.match(/\bCI\s*[:.#-]\s*(\d{1,4})\b/i);
+    if (mCI) return String(parseInt(mCI[1], 10));
     const mFile = s.match(/(?:^|[_\s-])(?:ESTAB(?:LECIMIENTO)?|PLANTA|SEDE|SUCURSAL|OBRA|E)[\s._:#-]{0,3}(\d{1,4})(?=\b|[_\s.-]|$)/i);
     if (mFile) return String(parseInt(mFile[1], 10));
     const mDoc = s.match(/\b(?:ESTAB(?:LECIMIENTO)?|N[°ºo.]?\s*ESTAB|PLANTA|SEDE|SUCURSAL)\s*[:.#-]?\s*(\d{1,4})\b/i);
@@ -135,6 +137,7 @@
         return Object.assign({ source: 'gemini' }, j.data);
       }
       if (j && j.reason === 'no_api_key') geminiDisponible = false;
+      else if (j && !j.ok) console.warn('Gemini backend fallback:', j.reason || j.error || j);
     } catch (e) {
       console.warn('Gemini backend no disponible, usando OCR local:', e);
     }

@@ -136,9 +136,9 @@ function analizarPdfGemini_(p) {
     'Devolvé SOLO un JSON válido con las claves exactas:',
     '{"cuit":"","nroEstab":"","fechaReal":"","resultado":"","motivoFallida":""}',
     'Reglas:',
-    '- cuit: solo 11 dígitos sin guiones (ej: 30545756710), o "" si no figura.',
-    '- nroEstab: número de establecimiento / intercambio / sucursal como entero (ej: "1", "15", "0"), o "" si no figura.',
-    '- fechaReal: fecha en que se realizó la visita en formato YYYY-MM-DD, o "" si no figura.',
+    '- cuit: solo 11 dígitos sin guiones (ej: 30999069009), o "" si no figura.',
+    '- nroEstab: MUY IMPORTANTE: en las actas "VISITA DE AUDITORÍA" de IAPSER ART, en "DATOS DEL ESTABLECIMIENTO" (y en el encabezado de las páginas 2 y 3) figuran "Nro. Est.", "CI" y "MU". Debés devolver el número de "CI" (Código de Intercambio), NO "Nro. Est." (que es código interno IAPART) ni "MU". Ejemplo: si dice "Nro. Est.: 26  CI: 9  MU: 1482421", devolvé "9". Solo si el documento NO tiene campo "CI", devolvé "Nro. Est." / establecimiento / sucursal como entero (ej: "1", "15", "0"), o "" si no figura.',
+    '- fechaReal: fecha en que se realizó la visita (arriba a la derecha, manuscrita o impresa; NO uses "Fecha Renovación" ni fechas de RGRL/RAR). En Argentina se escribe DD-MM-YYYY o DD/MM/YYYY: convertila a YYYY-MM-DD (ej: 04-11-2026 -> 2026-11-04). Devolvé "" si no figura.',
     '- resultado: "Efectiva" si se realizó la visita con recepción/firma, "Fallida" si el establecimiento estaba cerrado/ausente/no atendió/sin acceso/rechazó, o "" si es dudoso.',
     '- motivoFallida: si resultado es "Fallida", breve motivo (ej: "Establecimiento cerrado", "No atiende nadie / sin responsable", "Domicilio inexistente o incorrecto", "Empleador sin personal", "Rechazo de la visita"), si no "".'
   ].join('\n');
@@ -154,13 +154,19 @@ function analizarPdfGemini_(p) {
     generationConfig: { responseMimeType: 'application/json', temperature: 0 }
   };
 
-  var res = UrlFetchApp.fetch(endpoint, {
+  var fetchOpts = {
     method: 'post',
     contentType: 'application/json',
     payload: JSON.stringify(body),
     muteHttpExceptions: true
-  });
+  };
+  var res = UrlFetchApp.fetch(endpoint, fetchOpts);
   var code = res.getResponseCode();
+  if (code === 429 || code === 503) {
+    Utilities.sleep(1500);
+    res = UrlFetchApp.fetch(endpoint, fetchOpts);
+    code = res.getResponseCode();
+  }
   if (code < 200 || code >= 300) {
     return { ok: false, fallback: true, reason: 'gemini_http_' + code };
   }
