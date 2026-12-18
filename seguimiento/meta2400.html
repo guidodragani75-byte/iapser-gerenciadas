@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meta 2.400 visitas · Dic-26 a Abr-27</title>
+<style>
+  :root{
+    --bg:#F4F6F8; --card:#fff; --ink:#1E2A32; --muted:#66737D; --line:#E3E8EC;
+    --s1:#64748B; --s2:#0F766E; --s3:#D97706; --s4:#16A34A; --bad:#DC2626; --brand:#0F4C5C;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--ink);font-size:15px}
+  .wrap{max-width:1180px;margin:0 auto;padding:24px 20px 48px}
+  header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+  h1{margin:0;font-size:26px;color:var(--brand)}
+  .sub{color:var(--muted);margin-top:4px}
+  .tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+  button{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:8px 14px;font-size:13px;cursor:pointer}
+  button:hover{opacity:.9}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:18px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+  .card h2{margin:0 0 4px;font-size:17px}
+  .card .hint{color:var(--muted);font-size:13px;margin-bottom:16px}
+
+  /* Hero */
+  .hero{display:grid;grid-template-columns:1.3fr 1fr;gap:28px;align-items:center}
+  .big{font-size:56px;font-weight:700;line-height:1;color:var(--s4)}
+  .big small{font-size:24px;color:var(--muted);font-weight:500}
+  .pct{font-size:15px;color:var(--muted);margin-top:6px}
+  .bar{position:relative;height:26px;background:#EEF2F5;border-radius:13px;margin:38px 0 8px;overflow:visible}
+  .bar .fill{height:100%;background:linear-gradient(90deg,#22C55E,#16A34A);border-radius:13px;min-width:4px;transition:width .6s}
+  .bar .mark{position:absolute;top:-6px;bottom:-6px;width:3px;background:var(--ink);border-radius:2px}
+  .bar .mark span{position:absolute;top:-22px;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px;color:var(--ink);font-weight:600}
+  .scale{position:relative;height:16px;font-size:12px;color:var(--muted)}
+  .scale span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+  .scale span:first-child{transform:none}.scale span:last-child{transform:translateX(-100%)}
+  .kpis{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .kpi{background:#F8FAFB;border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .kpi .l{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+  .kpi .v{font-size:24px;font-weight:700;margin-top:2px}
+  .kpi .d{font-size:12px;color:var(--muted)}
+  .ok{color:var(--s4)} .bad{color:var(--bad)} .warn{color:var(--s3)}
+  .status{display:inline-block;padding:4px 10px;border-radius:20px;font-size:13px;font-weight:600;margin-top:10px}
+  .status.bad{background:#FEE2E2} .status.ok{background:#DCFCE7}
+
+  /* Funnel */
+  .funnel{display:grid;grid-template-columns:repeat(4,1fr);gap:0;align-items:stretch}
+  .step{position:relative;padding:18px 18px 16px 26px;color:#fff;min-height:150px;display:flex;flex-direction:column;justify-content:space-between;clip-path:polygon(0 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,0 100%,18px 50%)}
+  .step:first-child{clip-path:polygon(0 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,0 100%);border-radius:12px 0 0 12px;padding-left:18px}
+  .step:last-child{clip-path:polygon(0 0,100% 0,100% 100%,0 100%,18px 50%);border-radius:0 12px 12px 0}
+  .step .n{font-size:13px;opacity:.9;font-weight:600}
+  .step .v{font-size:38px;font-weight:700;line-height:1.1}
+  .step .t{font-size:13px;opacity:.95}
+  .st1{background:var(--s1)} .st2{background:var(--s2)} .st3{background:var(--s3)} .st4{background:var(--s4)}
+  .stuck{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px}
+  .stuck div{font-size:13px;color:var(--muted);padding:8px 10px;border-left:3px solid var(--line)}
+  .stuck b{color:var(--ink);font-size:16px}
+  .stuck .c1{border-color:var(--s1)} .stuck .c2{border-color:var(--s2)} .stuck .c3{border-color:var(--s3)} .stuck .c4{border-color:var(--s4)}
+  .note{margin-top:14px;background:#FFF7ED;border:1px solid #FED7AA;color:#9A3412;border-radius:10px;padding:10px 14px;font-size:13px}
+  .note.info{background:#EFF6FF;border-color:#BFDBFE;color:#1E3A8A}
+
+  /* Months */
+  .grid2{display:grid;grid-template-columns:1.4fr 1fr;gap:18px}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right}
+  th:first-child,td:first-child{text-align:left}
+  th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;font-weight:600}
+  tr.cur td{background:#F0FDF4;font-weight:600}
+  tfoot td{font-weight:700;border-top:2px solid var(--ink);border-bottom:0}
+  .mini{height:8px;background:#EEF2F5;border-radius:4px;overflow:hidden;min-width:60px}
+  .mini i{display:block;height:100%;background:var(--s4)}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-top:10px}
+  .legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:middle;background:var(--c)}
+  label.chk{display:flex;gap:6px;align-items:center;cursor:pointer}
+  @media (max-width:860px){.hero,.grid2{grid-template-columns:1fr}.funnel,.stuck{grid-template-columns:1fr 1fr}.step{clip-path:none!important;border-radius:10px!important;margin:4px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Meta 2.400 visitas</h1>
+      <div class="sub">Del <b>01/12/2026</b> al <b>30/04/2027</b> · Una visita cuenta cuando está <b>realizada con PDF</b> (efectiva o fallida) y su fecha real cae dentro del período.</div>
+    </div>
+    <div class="tools">
+      <label class="chk"><input type="checkbox" id="chkFut"> Incluir visitas con vencimiento desde mayo 2027</label>
+      <span id="sync">Datos locales</span>
+      <button id="btnSync">↻ Actualizar</button>
+    </div>
+  </header>
+
+  <!-- 1. Avance -->
+  <section class="card">
+    <div class="hero">
+      <div>
+        <h2>¿Cuánto llevamos?</h2>
+        <div class="hint">Realizadas con PDF desde el 01/12 sobre la meta fija de 2.400</div>
+        <div class="big"><span id="hReal">0</span> <small>/ 2.400</small></div>
+        <div class="pct"><span id="hPct">0%</span> de la meta · <span id="hEfFa"></span></div>
+        <div class="bar"><div class="fill" id="hBar"></div><div class="mark" id="hMark"><span id="hMarkTxt"></span></div></div>
+        <div class="scale"><span style="left:0">01/12</span><span style="left:20%">480</span><span style="left:40%">960</span><span style="left:60%">1.440</span><span style="left:80%">1.920</span><span style="left:100%">2.400</span></div>
+        <div id="hStatus" class="status"></div>
+      </div>
+      <div class="kpis">
+        <div class="kpi"><div class="l">Faltan para la meta</div><div class="v" id="kFaltan">–</div><div class="d">2.400 − realizadas</div></div>
+        <div class="kpi"><div class="l">Días que quedan</div><div class="v" id="kDias">–</div><div class="d" id="kDiasD"></div></div>
+        <div class="kpi"><div class="l">Ritmo necesario</div><div class="v" id="kRitmo">–</div><div class="d" id="kRitmoD"></div></div>
+        <div class="kpi"><div class="l">Ritmo actual</div><div class="v" id="kActual">–</div><div class="d">promedio semanal desde el 01/12</div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Embudo -->
+  <section class="card">
+    <h2>¿Dónde está cada visita?</h2>
+    <div class="hint">El embudo es acumulado: cada paso incluye a los siguientes. Abajo se ve cuántas quedaron <b>frenadas</b> en cada paso.</div>
+    <div class="funnel">
+      <div class="step st1"><div class="n">1 · POR HACER</div><div class="v" id="f1">–</div><div class="t">visitas del padrón para hacer desde el 01/12</div></div>
+      <div class="step st2"><div class="n">2 · ASIGNADAS</div><div class="v" id="f2">–</div><div class="t">con preventor asignado en la planilla</div></div>
+      <div class="step st3"><div class="n">3 · PROGRAMADAS</div><div class="v" id="f3">–</div><div class="t">con fecha programada desde el 01/12</div></div>
+      <div class="step st4"><div class="n">4 · REALIZADAS c/PDF</div><div class="v" id="f4">–</div><div class="t" id="f4d">efectivas · fallidas</div></div>
+    </div>
+    <div class="stuck">
+      <div class="c1">Sin preventor asignado<br><b id="s1">–</b></div>
+      <div class="c2">Asignadas, falta programar<br><b id="s2">–</b></div>
+      <div class="c3">Programadas, falta el PDF<br><b id="s3">–</b></div>
+      <div class="c4">Ya suman a la meta<br><b id="s4">–</b></div>
+    </div>
+    <div class="note" id="nStock" hidden></div>
+  </section>
+
+  <!-- 3. Mes a mes -->
+  <section class="grid2">
+    <div class="card">
+      <h2>Mes a mes</h2>
+      <div class="hint">Barras: lo programado y lo realizado c/PDF en cada mes. Línea: meta de 480 por mes.</div>
+      <div style="height:300px"><canvas id="chMes"></canvas></div>
+      <div class="legend">
+        <span style="--c:#F59E0B">Programadas</span><span style="--c:#16A34A">Realizadas c/PDF</span><span style="--c:#1E2A32">Meta 480/mes</span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Detalle mensual</h2>
+      <div class="hint">Meta pareja: 480 visitas por mes</div>
+      <table>
+        <thead><tr><th>Mes</th><th>Meta</th><th>Progr.</th><th>Realiz.</th><th>Avance</th></tr></thead>
+        <tbody id="tMes"></tbody>
+        <tfoot id="tTot"></tfoot>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>¿Vamos llegando?</h2>
+    <div class="hint">Acumulado de realizadas c/PDF contra lo que habría que llevar para llegar a 2.400 el 30/04.</div>
+    <div style="height:280px"><canvas id="chAcum"></canvas></div>
+  </section>
+
+  <div class="note info">Mockup con datos reales: padrón de <code>datos.js</code> (o el último sincronizado en la app) + intentos cargados por la consultora (planilla <i>Seguimiento_Intentos</i>). No modifica nada.</div>
+</div>
+
+<script src="../chart.umd.min.js"></script>
+<script src="datos.js"></script>
+<script src="core.js"></script>
+<script>
+(function () {
+  'use strict';
+  const C = window.SegCore;
+  const META = 2400, META_MES = 480, INI = '2026-12-01', FIN = '2027-04-30';
+  const MESES = [['2026-12', 'Dic-26'], ['2027-01', 'Ene-27'], ['2027-02', 'Feb-27'], ['2027-03', 'Mar-27'], ['2027-04', 'Abr-27']];
+  const URL_POR_DEFECTO = 'https://script.google.com/macros/s/AKfycbw8JBrmXonEGfn0ypWzXRaVrzuPdi8CNN4sqRVtOFvWpKvu1Jeq5_IRyPXN84lX8xqilQ/exec';
+  const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+  const $ = id => document.getElementById(id);
+  const fmt = n => Math.round(n).toLocaleString('es-AR');
+  const DAY = 86400000;
+  const dt = iso => new Date(iso + 'T00:00:00');
+
+  let INTENTOS = load('SEG_INTENTOS_V1', {});
+  const charts = {};
+
+  function base() {
+    const p = load('SEG_PADRON_V1', null);
+    return (p && Array.isArray(p.visitas) && p.visitas.length) ? p.visitas : window.SEG_DATA.visitas;
+  }
+
+  function calcular() {
+    const hoy = C.hoyISO();
+    let V = C.armarVisitas(base(), INTENTOS, hoy, window.SEG_DATA.historico);
+    const futuras = V.filter(v => C.esMayo2027OAdelante(v) && !(v.cuentaObjetivo && v.fechaReal >= INI));
+    if (!$('chkFut').checked) V = V.filter(v => !futuras.includes(v));
+
+    const r = { hoy, por: 0, asig: 0, prog: 0, real: 0, ef: 0, fa: 0, futuras: futuras.length, mes: {} };
+    MESES.forEach(([m]) => r.mes[m] = { prog: 0, real: 0 });
+    V.forEach(v => {
+      const enRango = f => f && f >= INI && f <= FIN;
+      if (v.cuentaObjetivo && v.fechaReal && v.fechaReal < INI) return; // ya cerrada antes del período
+      const hecha = v.cuentaObjetivo && enRango(v.fechaReal);
+      const agendas = (v.intentos || []).filter(i => enRango(i.fechaAgendada));
+      r.por++;
+      if (String(v.preventor || '').trim()) r.asig++;
+      if (hecha || agendas.length) r.prog++;
+      agendas.forEach(i => { const m = i.fechaAgendada.slice(0, 7); if (r.mes[m]) r.mes[m].prog++; });
+      if (hecha) {
+        r.real++;
+        if (v.resultadoActual === 'Efectiva') r.ef++; else r.fa++;
+        const m = v.fechaReal.slice(0, 7); if (r.mes[m]) r.mes[m].real++;
+      }
+    });
+    return r;
+  }
+
+  function esperadoAl(iso) {
+    // meta pareja 480/mes, prorrateada por día dentro de cada mes
+    let tot = 0;
+    MESES.forEach(([m]) => {
+      const ini = dt(m + '-01'), fin = new Date(ini.getFullYear(), ini.getMonth() + 1, 0);
+      const d = dt(iso);
+      if (d >= fin) tot += META_MES;
+      else if (d >= ini) tot += META_MES * (d.getDate() / fin.getDate());
+    });
+    return tot;
+  }
+
+  function render() {
+    const r = calcular();
+    const hoy = r.hoy;
+    const pct = r.real / META * 100;
+    const diasTot = Math.round((dt(FIN) - dt(INI)) / DAY) + 1;
+    const diasPas = Math.min(diasTot, Math.max(0, Math.round((dt(hoy) - dt(INI)) / DAY) + 1));
+    const diasRest = Math.max(0, diasTot - diasPas);
+    const faltan = Math.max(0, META - r.real);
+    const esperado = esperadoAl(hoy);
+    const semRest = diasRest / 7;
+
+    // Hero
+    $('hReal').textContent = fmt(r.real);
+    $('hPct').textContent = pct.toFixed(1).replace('.', ',') + '%';
+    $('hEfFa').textContent = `${fmt(r.ef)} efectivas · ${fmt(r.fa)} fallidas`;
+    $('hBar').style.width = Math.min(100, pct) + '%';
+    $('hMark').style.left = Math.min(100, esperado / META * 100) + '%';
+    $('hMarkTxt').textContent = `hoy deberíamos llevar ${fmt(esperado)}`;
+    const dif = r.real - esperado;
+    $('hStatus').className = 'status ' + (dif >= 0 ? 'ok' : 'bad');
+    $('hStatus').textContent = dif >= 0 ? `✔ Adelantados ${fmt(dif)} visitas` : `⚠ Atrasados ${fmt(-dif)} visitas respecto del plan`;
+
+    $('kFaltan').textContent = fmt(faltan);
+    $('kDias').textContent = fmt(diasRest);
+    $('kDiasD').textContent = `de ${diasTot} (${Math.round(diasPas / diasTot * 100)}% del período transcurrido)`;
+    $('kRitmo').textContent = semRest > 0 ? fmt(faltan / semRest) + ' / sem.' : '–';
+    $('kRitmoD').textContent = semRest > 0 ? `≈ ${fmt(faltan / diasRest * 30.4)} por mes · ${fmt(faltan / diasRest)} por día` : '';
+    const actualSem = diasPas > 0 ? r.real / (diasPas / 7) : 0;
+    $('kActual').textContent = fmt(actualSem) + ' / sem.';
+    $('kActual').className = 'v ' + (actualSem >= (semRest > 0 ? faltan / semRest : 0) ? 'ok' : 'bad');
+
+    // Embudo
+    $('f1').textContent = fmt(r.por);
+    $('f2').textContent = fmt(r.asig);
+    $('f3').textContent = fmt(r.prog);
+    $('f4').textContent = fmt(r.real);
+    $('f4d').textContent = `${fmt(r.ef)} efectivas · ${fmt(r.fa)} fallidas`;
+    $('s1').textContent = fmt(r.por - r.asig);
+    $('s2').textContent = fmt(r.asig - r.prog);
+    $('s3').textContent = fmt(r.prog - r.real);
+    $('s4').textContent = fmt(r.real);
+    const stock = r.por - r.real;
+    const n = $('nStock');
+    if (stock < faltan) {
+      n.hidden = false;
+      n.innerHTML = `<b>Ojo:</b> hoy el padrón tiene <b>${fmt(stock)}</b> visitas pendientes y faltan <b>${fmt(faltan)}</b> para la meta. ` +
+        `Aunque se hagan todas, faltarían <b>${fmt(faltan - stock)}</b>, que tienen que entrar como altas nuevas.` +
+        (!$('chkFut').checked && r.futuras ? ` (Hay ${fmt(r.futuras)} visitas más con vencimiento desde mayo 2027, que no se cuentan.)` : '');
+    } else n.hidden = true;
+
+    // Tabla
+    const mesHoy = hoy.slice(0, 7);
+    let tp = 0, tr = 0;
+    $('tMes').innerHTML = MESES.map(([m, lab]) => {
+      const x = r.mes[m]; tp += x.prog; tr += x.real;
+      const p = Math.min(100, x.real / META_MES * 100);
+      return `<tr class="${m === mesHoy ? 'cur' : ''}"><td>${lab}${m === mesHoy ? ' ◂ hoy' : ''}</td><td>${META_MES}</td><td>${fmt(x.prog)}</td><td>${fmt(x.real)}</td>` +
+        `<td><div class="mini"><i style="width:${p}%"></i></div></td></tr>`;
+    }).join('');
+    $('tTot').innerHTML = `<tr><td>Total</td><td>${fmt(META)}</td><td>${fmt(tp)}</td><td>${fmt(tr)}</td><td>${(tr / META * 100).toFixed(1).replace('.', ',')}%</td></tr>`;
+
+    // Gráficos
+    if (!window.Chart) return;
+    const labels = MESES.map(x => x[1]);
+    charts.mes && charts.mes.destroy();
+    charts.mes = new Chart($('chMes'), {
+      data: {
+        labels,
+        datasets: [
+          { type: 'line', label: 'Meta 480/mes', data: MESES.map(() => META_MES), borderColor: '#1E2A32', borderDash: [6, 4], pointRadius: 0, borderWidth: 2 },
+          { type: 'bar', label: 'Programadas', data: MESES.map(([m]) => r.mes[m].prog), backgroundColor: '#F59E0B', borderRadius: 6 },
+          { type: 'bar', label: 'Realizadas c/PDF', data: MESES.map(([m]) => r.mes[m].real), backgroundColor: '#16A34A', borderRadius: 6 }
+        ]
+      },
+      options: { maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, suggestedMax: 560 } } }
+    });
+
+    // acumulado semanal
+    const pts = [], ideal = [], real = [];
+    for (let d = dt(INI); d <= dt(FIN); d = new Date(d.getTime() + 7 * DAY)) pts.push(d);
+    if (pts[pts.length - 1] < dt(FIN)) pts.push(dt(FIN));
+    const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const fechasReal = [];
+    C.armarVisitas(base(), INTENTOS, hoy, window.SEG_DATA.historico)
+      .forEach(v => { if (v.cuentaObjetivo && v.fechaReal >= INI && v.fechaReal <= FIN) fechasReal.push(v.fechaReal); });
+    pts.forEach(d => {
+      const s = iso(d);
+      ideal.push(Math.round(esperadoAl(s)));
+      real.push(s <= hoy ? fechasReal.filter(f => f <= s).length : null);
+    });
+    charts.acum && charts.acum.destroy();
+    charts.acum = new Chart($('chAcum'), {
+      type: 'line',
+      data: {
+        labels: pts.map(d => d.toLocaleDateString('es-AR', { day: '2-digit', month: 'short' })),
+        datasets: [
+          { label: 'Plan para llegar a 2.400', data: ideal, borderColor: '#94A3B8', borderDash: [6, 4], pointRadius: 0, fill: false, borderWidth: 2 },
+          { label: 'Realizadas c/PDF (acumulado)', data: real, borderColor: '#16A34A', backgroundColor: 'rgba(22,163,74,.12)', fill: true, borderWidth: 3, pointRadius: 3, spanGaps: false }
+        ]
+      },
+      options: { maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, scales: { y: { beginAtZero: true, max: 2400 } } }
+    });
+  }
+
+  async function sincronizar() {
+    const url = load('SEG_URL_V1', '') || URL_POR_DEFECTO;
+    $('sync').textContent = 'Actualizando…';
+    try {
+      const r = await (await fetch(url + '?action=getState')).json();
+      if (r && r.ok) {
+        Object.keys(r.intentos).forEach(id => {
+          const mapa = {};
+          (INTENTOS[id] || []).forEach(x => mapa[x.n] = x);
+          r.intentos[id].forEach(b => mapa[b.n] = b);
+          INTENTOS[id] = Object.values(mapa).sort((a, b) => a.n - b.n);
+        });
+        $('sync').textContent = 'Actualizado ' + new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+      } else $('sync').textContent = 'No se pudo actualizar';
+    } catch (e) { $('sync').textContent = 'Sin conexión: datos locales'; }
+    render();
+  }
+
+  $('btnSync').onclick = sincronizar;
+  $('chkFut').onchange = render;
+  render();
+  sincronizar();
+})();
+</script>
+</body>
+</html>

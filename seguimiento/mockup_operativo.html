@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Gestión de visitas (consultora)</title>
+<style>
+  :root{--bg:#F4F6F8;--card:#fff;--ink:#1E2A32;--muted:#66737D;--line:#E3E8EC;--brand:#0F4C5C;--brand2:#E3EDEF;
+        --s2:#0F766E;--s3:#D97706;--s4:#16A34A;--bad:#DC2626;--soft:#F8FAFB}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;background:var(--bg);color:var(--ink);font-size:14px}
+  button,select,input{font:inherit}
+  .top{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+  .top .in{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:6px;padding:0 20px;height:58px}
+  .logo{font-weight:700;color:var(--brand);margin-right:18px;font-size:16px}
+  .nav a{display:inline-flex;align-items:center;gap:7px;padding:8px 14px;border-radius:8px;color:var(--muted);text-decoration:none;font-weight:600;cursor:pointer;position:relative}
+  .nav a:hover{background:var(--soft)}
+  .nav a.on{background:var(--brand2);color:var(--brand)}
+  .nav .cnt{background:var(--bad);color:#fff;border-radius:10px;padding:0 7px;font-size:11px}
+  .more{position:relative}
+  .menu{display:none;position:absolute;top:44px;left:0;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.1);min-width:230px;padding:6px;z-index:30}
+  .menu.open{display:block}
+  .menu a{display:block;padding:8px 12px;border-radius:6px;color:var(--ink);cursor:pointer;font-weight:500}
+  .menu a:hover{background:var(--soft)}
+  .menu hr{border:0;border-top:1px solid var(--line);margin:6px 0}
+  .menu small{color:var(--muted)}
+  .wrap{max-width:1240px;margin:0 auto;padding:22px 20px 110px}
+  h1{font-size:22px;margin:0 0 4px}
+  .lead{color:var(--muted);margin:0 0 18px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px}
+  .btn{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:9px 16px;cursor:pointer;font-weight:600}
+  .btn.sec{background:#fff;color:var(--ink);border:1px solid var(--line)}
+  .btn.ok{background:var(--s4)} .btn.sm{padding:6px 11px;font-size:13px}
+  .btn:disabled{opacity:.45;cursor:default}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .chip{border:1px solid var(--line);background:#fff;border-radius:20px;padding:7px 14px;cursor:pointer;font-weight:600;color:var(--muted)}
+  .chip b{color:var(--ink);margin-left:4px}
+  .chip.on{background:var(--brand);border-color:var(--brand);color:#fff}.chip.on b{color:#fff}
+  .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+  .filters input,.filters select{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff}
+  .filters input[type=search]{flex:1;min-width:220px}
+  table{width:100%;border-collapse:collapse}
+  th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:10px;border-bottom:1px solid var(--line);background:var(--soft);position:sticky;top:58px;z-index:2}
+  td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
+  tbody tr{cursor:pointer} tbody tr:hover{background:#FAFCFD} tbody tr.sel{background:#EEF6F7}
+  .emp{font-weight:600}.mini{font-size:12px;color:var(--muted)}
+  .clip{max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pill{display:inline-block;border-radius:20px;padding:3px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+  .p-gray{background:#EEF2F5;color:#475569}.p-teal{background:#CCFBF1;color:#115E59}.p-amb{background:#FEF3C7;color:#92400E}
+  .p-ok{background:#DCFCE7;color:#166534}.p-bad{background:#FEE2E2;color:#991B1B}
+  .venc{color:var(--bad);font-weight:600}
+  .link{color:var(--brand);font-weight:600;text-decoration:underline dotted;cursor:pointer}
+  .alert{display:inline-block;width:18px;height:18px;border-radius:50%;background:#FEF3C7;color:#B45309;font-size:12px;text-align:center;line-height:18px;margin-left:6px;font-weight:700}
+  .pager{display:flex;justify-content:space-between;align-items:center;padding:12px 2px 0;color:var(--muted)}
+  input[type=checkbox]{width:17px;height:17px;cursor:pointer;accent-color:var(--brand)}
+  /* barra de acciones */
+  .actionbar{position:fixed;left:50%;bottom:20px;transform:translate(-50%,140%);background:var(--ink);color:#fff;border-radius:14px;padding:12px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.25);transition:transform .25s;z-index:40;flex-wrap:wrap}
+  .actionbar.show{transform:translate(-50%,0)}
+  .actionbar select,.actionbar input{border:0;border-radius:8px;padding:8px 10px}
+  .actionbar .sep{width:1px;height:26px;background:#475569}
+  /* panel lateral */
+  .shade{position:fixed;inset:0;background:rgba(15,23,42,.35);display:none;z-index:50}
+  .shade.show{display:block}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(480px,100%);background:#fff;z-index:60;transform:translateX(105%);transition:transform .25s;display:flex;flex-direction:column}
+  .drawer.show{transform:none}
+  .drawer header{padding:18px 20px;border-bottom:1px solid var(--line)}
+  .drawer header h2{margin:0;font-size:18px}
+  .drawer .body{padding:18px 20px;overflow:auto;flex:1}
+  .drawer footer{padding:14px 20px;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:flex-end}
+  .x{float:right;background:none;border:0;font-size:22px;cursor:pointer;color:var(--muted)}
+  .steps .st{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+  .steps .st h3{margin:0 0 10px;font-size:14px;display:flex;gap:8px;align-items:center}
+  .num{width:22px;height:22px;border-radius:50%;background:var(--brand);color:#fff;font-size:12px;display:inline-flex;align-items:center;justify-content:center}
+  .st.done .num{background:var(--s4)}
+  .field{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+  .field label{font-size:12px;color:var(--muted);font-weight:600}
+  .field input,.field select{border:1px solid var(--line);border-radius:8px;padding:9px 10px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  details{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+  details summary{cursor:pointer;font-weight:600;color:var(--muted)}
+  .kv{display:grid;grid-template-columns:110px 1fr;gap:6px 10px;margin-top:10px;font-size:13px}
+  .kv b{color:var(--muted);font-weight:600}
+  .warnbox{background:#FFF7ED;border:1px solid #FED7AA;color:#9A3412;border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px}
+  .drop{border:2px dashed #94A3B8;border-radius:14px;padding:34px;text-align:center;background:var(--soft);cursor:pointer;transition:.2s}
+  .drop.over{border-color:var(--brand);background:var(--brand2)}
+  .drop .ic{font-size:34px}
+  .drop h3{margin:6px 0 4px}
+  .grp{font-size:13px;font-weight:700;color:var(--muted);margin:18px 0 6px;text-transform:uppercase;letter-spacing:.03em}
+  /* meta */
+  .bar{height:22px;background:#EEF2F5;border-radius:11px;position:relative;margin:14px 0 6px}
+  .bar i{display:block;height:100%;background:var(--s4);border-radius:11px;min-width:4px}
+  .bar .mk{position:absolute;top:-5px;bottom:-5px;width:3px;background:var(--ink)}
+  .fun{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:6px}
+  .fun div{border-radius:12px;padding:16px;color:#fff;cursor:pointer}
+  .fun .v{font-size:30px;font-weight:700}
+  .fun .l{font-size:13px;opacity:.95}
+  .toast{position:fixed;top:72px;left:50%;transform:translateX(-50%);background:var(--s4);color:#fff;padding:10px 18px;border-radius:10px;font-weight:600;display:none;z-index:70}
+  .empty{padding:40px;text-align:center;color:var(--muted)}
+  .tag-demo{font-size:11px;background:#FEF3C7;color:#92400E;border-radius:6px;padding:2px 8px;margin-left:8px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="top"><div class="in">
+  <span class="logo">IAPSER · Visitas<span class="tag-demo">MOCKUP</span></span>
+  <nav class="nav" id="nav">
+    <a data-v="meta">🎯 Meta 2.400</a>
+    <a data-v="asignar">📋 Asignar y programar</a>
+    <a data-v="subir">📄 Subir PDFs <span class="cnt" id="cntSubir" hidden></span></a>
+    <a data-v="realizadas">✅ Realizadas</a>
+    <span class="more"><a id="btnMas">Más ▾</a>
+      <div class="menu" id="menuMas">
+        <a data-v="preventores">👷 Preventores (ABM)</a>
+        <hr>
+        <a data-v="otra" data-t="Logística / hoja de ruta">Logística / hoja de ruta</a>
+        <a data-v="otra" data-t="Vencidas">Vencidas</a>
+        <a data-v="otra" data-t="Potencialmente fallidas">Potencialmente fallidas</a>
+        <a data-v="otra" data-t="Padrón total">Padrón total</a>
+        <a data-v="otra" data-t="Errores / a revisar">Errores / a revisar</a>
+        <a data-v="otra" data-t="Novedades ABM del padrón">Novedades ABM del padrón</a>
+        <hr><small style="padding:4px 12px;display:block">Estas vistas quedan como están hoy</small>
+      </div>
+    </span>
+  </nav>
+</div></div>
+
+<main class="wrap" id="main"></main>
+
+<div class="actionbar" id="abar">
+  <b id="abN">0 seleccionadas</b><span class="sep"></span>
+  <label>Asignar a <select id="abPrev"></select></label>
+  <label>Programar para <input type="date" id="abFecha"></label>
+  <button class="btn ok sm" id="abApl">Aplicar</button>
+  <button class="btn sec sm" id="abCan">Cancelar</button>
+</div>
+
+<div class="shade" id="shade"></div>
+<aside class="drawer" id="drawer"></aside>
+<div class="toast" id="toast"></div>
+<input type="file" id="filePick" accept="application/pdf,.pdf" multiple hidden>
+
+<script src="datos.js"></script>
+<script src="core.js"></script>
+<script>
+(function(){
+'use strict';
+const C = window.SegCore;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Math.round(n).toLocaleString('es-AR');
+const dmy = iso => iso ? C.aDMY(iso) : '';
+const HOY = C.hoyISO(), INI = '2026-12-01', FIN = '2027-04-30', META = 2400;
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+
+/* ---------- Datos (reales, en memoria: no se guarda nada) ---------- */
+const padron = (load('SEG_PADRON_V1', null) || {}).visitas || window.SEG_DATA.visitas;
+let INTENTOS = load('SEG_INTENTOS_V1', {});
+let V = [];
+function armar(){
+  V = C.armarVisitas(padron, INTENTOS, HOY, window.SEG_DATA.historico)
+       .filter(v => !C.esMayo2027OAdelante(v) || (v.cuentaObjetivo && v.fechaReal >= INI));
+  V.forEach(v => { v.amb = C.normAmbito(v.ambito || v.provincia); v.loc = C.zonaVisita(v); v.tar = C.formatearTareas(v.tareas); });
+}
+armar();
+const BYID = () => Object.fromEntries(V.map(v => [v.id, v]));
+
+let PREV = [
+  { id: 'p1', nombre: 'Preventor ejemplo 1', zona: 'Santa Fe', tel: '', activo: true },
+  { id: 'p2', nombre: 'Preventor ejemplo 2', zona: 'Paraná', tel: '', activo: true },
+  { id: 'p3', nombre: 'Preventor ejemplo 3', zona: 'Bahía Blanca', tel: '', activo: true }
+];
+const ASIG = {}, PROG = {}, DONE = {};
+const prevDe = v => ASIG[v.id] || '';
+const fprog = v => PROG[v.id] || v.fechaAgendada || '';
+const hecha = v => !!DONE[v.id] || (v.cuentaObjetivo && v.fechaReal >= INI && v.fechaReal <= FIN);
+const abierta = v => !v.cuentaObjetivo && !DONE[v.id];
+const nomPrev = id => (PREV.find(p => p.id === id) || {}).nombre || '';
+function etapa(v){
+  if (hecha(v)) return ['Realizada', 'p-ok'];
+  if (fprog(v)) return ['Programada', 'p-amb'];
+  if (prevDe(v)) return ['Asignada', 'p-teal'];
+  return ['Sin asignar', 'p-gray'];
+}
+
+/* ---------- Navegación ---------- */
+let vista = 'asignar', otraT = '';
+const UI = { sub: 'sin_asignar', q: '', amb: '', loc: '', etapa: '', prev: '', pag: 1, sel: new Set(), rmes: '' };
+document.querySelectorAll('[data-v]').forEach(a => a.onclick = () => { vista = a.dataset.v; otraT = a.dataset.t || ''; $('menuMas').classList.remove('open'); UI.sel.clear(); render(); });
+$('btnMas').onclick = e => { e.stopPropagation(); $('menuMas').classList.toggle('open'); };
+document.addEventListener('click', () => $('menuMas').classList.remove('open'));
+
+function toast(t){ const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => el.style.display = 'none', 2200); }
+
+function render(){
+  document.querySelectorAll('#nav > a, #nav .more > a').forEach(a => a.classList.toggle('on', a.dataset.v === vista || (a.id === 'btnMas' && ['preventores', 'otra'].includes(vista))));
+  const pend = V.filter(v => abierta(v) && fprog(v)).length;
+  $('cntSubir').hidden = !pend; $('cntSubir').textContent = pend;
+  ({ meta: vMeta, asignar: vAsignar, subir: vSubir, realizadas: vRealizadas, preventores: vPreventores, otra: vOtra })[vista]();
+  actionbar();
+}
+
+/* ---------- 1. META ---------- */
+function vMeta(){
+  const real = V.filter(hecha).length;
+  const univ = V.filter(v => abierta(v) || hecha(v));
+  const asig = univ.filter(v => prevDe(v) || hecha(v)).length;
+  const prog = univ.filter(v => fprog(v) || hecha(v)).length;
+  const dias = Math.round((new Date(FIN) - new Date(INI)) / 864e5) + 1;
+  const pas = Math.max(0, Math.round((new Date(HOY) - new Date(INI)) / 864e5) + 1);
+  const esperado = Math.round(META * Math.min(1, pas / dias));
+  const rest = Math.max(1, dias - pas), faltan = META - real;
+  $('main').innerHTML = `
+    <h1>Meta 2.400 visitas</h1><p class="lead">Del 01/12/2026 al 30/04/2027 · cuenta lo realizado con PDF</p>
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:10px">
+        <div><span style="font-size:44px;font-weight:700;color:var(--s4)">${fmt(real)}</span> <span style="font-size:20px;color:var(--muted)">/ 2.400</span></div>
+        <div style="text-align:right"><div class="pill ${real >= esperado ? 'p-ok' : 'p-bad'}" style="font-size:14px">${real >= esperado ? '✔ Al día' : '⚠ Atrasados ' + fmt(esperado - real)}</div>
+        <div class="mini" style="margin-top:6px">Hay que hacer <b>${fmt(faltan / rest * 7)} por semana</b> · quedan ${rest} días</div></div>
+      </div>
+      <div class="bar"><i style="width:${Math.min(100, real / META * 100)}%"></i><span class="mk" style="left:${esperado / META * 100}%" title="Hoy deberíamos llevar ${fmt(esperado)}"></span></div>
+      <div class="mini">La raya negra es lo que deberíamos llevar hoy (${fmt(esperado)}).</div>
+    </div>
+    <div class="card">
+      <b>¿Dónde está el trabajo?</b> <span class="mini">· tocá un paso para ir a esas visitas</span>
+      <div class="fun">
+        <div style="background:#64748B" data-go="sin_asignar"><div class="v">${fmt(univ.length - asig)}</div><div class="l">Sin asignar</div></div>
+        <div style="background:var(--s2)" data-go="sin_programar"><div class="v">${fmt(asig - prog)}</div><div class="l">Asignadas, falta programar</div></div>
+        <div style="background:var(--s3)" data-go="subir"><div class="v">${fmt(prog - real)}</div><div class="l">Programadas, falta PDF</div></div>
+        <div style="background:var(--s4)" data-go="realizadas"><div class="v">${fmt(real)}</div><div class="l">Realizadas c/PDF</div></div>
+      </div>
+    </div>
+    <p class="mini">El tablero completo (gráficos mes a mes) queda en <a href="meta2400.html" target="_blank">meta2400.html</a>.</p>`;
+  document.querySelectorAll('[data-go]').forEach(d => d.onclick = () => {
+    const g = d.dataset.go;
+    if (g === 'subir' || g === 'realizadas') vista = g; else { vista = 'asignar'; UI.sub = g; UI.pag = 1; }
+    render();
+  });
+}
+
+/* ---------- 2. ASIGNAR Y PROGRAMAR ---------- */
+function listaAsignar(){
+  const q = C.sinTildes(UI.q).toLowerCase();
+  return V.filter(abierta).filter(v => {
+    if (UI.sub === 'sin_asignar' && prevDe(v)) return false;
+    if (UI.sub === 'sin_programar' && (!prevDe(v) || fprog(v))) return false;
+    if (UI.sub === 'programadas' && !fprog(v)) return false;
+    if (UI.amb && v.amb !== UI.amb) return false;
+    if (UI.loc && v.loc !== UI.loc) return false;
+    if (UI.etapa === 'venc' && !v.vencida) return false;
+    if (UI.etapa && UI.etapa !== 'venc' && !String(v.planificacion).startsWith(UI.etapa)) return false;
+    if (UI.prev && prevDe(v) !== UI.prev) return false;
+    if (q && !C.sinTildes([v.empleador, v.cuit, v.loc, v.domicilio, v.tar].join(' ')).toLowerCase().includes(q)) return false;
+    return true;
+  }).sort((a, b) => (a.fechaMax || '9').localeCompare(b.fechaMax || '9'));
+}
+function vAsignar(){
+  const ab = V.filter(abierta);
+  const n = {
+    sin_asignar: ab.filter(v => !prevDe(v)).length,
+    sin_programar: ab.filter(v => prevDe(v) && !fprog(v)).length,
+    programadas: ab.filter(v => fprog(v)).length,
+    todas: ab.length
+  };
+  const lista = listaAsignar();
+  const PP = 50, pags = Math.max(1, Math.ceil(lista.length / PP));
+  UI.pag = Math.min(UI.pag, pags);
+  const sl = lista.slice((UI.pag - 1) * PP, UI.pag * PP);
+  const ambs = [...new Set(ab.map(v => v.amb).filter(Boolean))].sort();
+  const locs = [...new Set(ab.filter(v => !UI.amb || v.amb === UI.amb).map(v => v.loc).filter(Boolean))].sort();
+  const todasSel = sl.length && sl.every(v => UI.sel.has(v.id));
+  $('main').innerHTML = `
+    <h1>Asignar y programar</h1>
+    <p class="lead">Tildá varias visitas para asignarlas o programarlas juntas, o tocá una fila para verla y editarla.</p>
+    <div class="chips">
+      ${[['sin_asignar', '1 · Sin asignar'], ['sin_programar', '2 · Falta programar'], ['programadas', '3 · Programadas'], ['todas', 'Todas pendientes']]
+        .map(([k, l]) => `<button class="chip ${UI.sub === k ? 'on' : ''}" data-sub="${k}">${l} <b>${fmt(n[k])}</b></button>`).join('')}
+    </div>
+    <div class="filters">
+      <input type="search" id="fq" placeholder="Buscar empresa, CUIT, localidad, domicilio…" value="${esc(UI.q)}">
+      <select id="famb"><option value="">Todos los ámbitos</option>${ambs.map(a => `<option ${a === UI.amb ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
+      <select id="floc"><option value="">Todas las localidades</option>${locs.map(a => `<option ${a === UI.loc ? 'selected' : ''}>${esc(a)}</option>`).join('')}</select>
+      <select id="fet"><option value="">Etapa: todas</option>
+        ${[['venc', 'Solo vencidas'], ['Urgente', 'Urgentes'], ['Etapa 1', 'Etapa 1 (31/01)'], ['Etapa 2', 'Etapa 2 (30/04)']].map(([k, l]) => `<option value="${k}" ${UI.etapa === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+      ${UI.sub !== 'sin_asignar' ? `<select id="fprev"><option value="">Todos los preventores</option>${PREV.map(p => `<option value="${p.id}" ${UI.prev === p.id ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select>` : ''}
+    </div>
+    <div class="card" style="padding:0;overflow:clip">
+      <table>
+        <thead><tr><th style="width:36px"><input type="checkbox" id="selAll" ${todasSel ? 'checked' : ''} title="Seleccionar esta página"></th>
+          <th>Empresa</th><th>Localidad</th><th>Tareas</th><th>Vence</th><th>Preventor</th><th>Programada</th><th>Estado</th></tr></thead>
+        <tbody>${sl.map(v => {
+          const [et, cl] = etapa(v);
+          const alerta = v.riesgoFallida || v.revisarDuplicada ? `<span class="alert" title="${esc(v.riesgoFallida ? 'Posible fallida: ' + v.riesgoFallida.motivo : 'Revisar: posible duplicada')}">!</span>` : '';
+          return `<tr data-id="${esc(v.id)}" class="${UI.sel.has(v.id) ? 'sel' : ''}">
+            <td onclick="event.stopPropagation()"><input type="checkbox" data-ck="${esc(v.id)}" ${UI.sel.has(v.id) ? 'checked' : ''}></td>
+            <td><div class="emp clip">${esc(v.empleador)}${alerta}</div><div class="mini">CUIT ${esc(v.cuit)} · Estab ${esc(v.nroEstab)}</div></td>
+            <td class="clip" style="max-width:150px">${esc(v.loc)}<div class="mini">${esc(v.amb)}</div></td>
+            <td><div class="clip" style="max-width:200px" title="${esc(v.tar)}">${esc(v.tar)}</div></td>
+            <td class="${v.vencida ? 'venc' : ''}">${dmy(v.fechaMax)}${v.vencida ? '<div class="mini venc">vencida</div>' : ''}</td>
+            <td>${prevDe(v) ? esc(nomPrev(prevDe(v))) : '<span class="link">Asignar</span>'}</td>
+            <td>${fprog(v) ? dmy(fprog(v)) : (prevDe(v) ? '<span class="link">Programar</span>' : '<span class="mini">—</span>')}</td>
+            <td><span class="pill ${cl}">${et}</span></td></tr>`;
+        }).join('') || `<tr><td colspan="8" class="empty">No hay visitas con estos filtros 🎉</td></tr>`}</tbody>
+      </table>
+    </div>
+    <div class="pager"><span>${fmt(lista.length)} visitas · ordenadas por vencimiento</span>
+      <span><button class="btn sec sm" id="pgA" ${UI.pag <= 1 ? 'disabled' : ''}>‹</button> Página ${UI.pag} de ${pags} <button class="btn sec sm" id="pgS" ${UI.pag >= pags ? 'disabled' : ''}>›</button></span></div>`;
+
+  document.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => { UI.sub = b.dataset.sub; UI.pag = 1; UI.sel.clear(); render(); });
+  $('fq').oninput = e => { UI.q = e.target.value; UI.pag = 1; clearTimeout(vAsignar.t); vAsignar.t = setTimeout(() => { render(); const f = $('fq'); f.focus(); f.setSelectionRange(f.value.length, f.value.length); }, 250); };
+  $('famb').onchange = e => { UI.amb = e.target.value; UI.loc = ''; UI.pag = 1; render(); };
+  $('floc').onchange = e => { UI.loc = e.target.value; UI.pag = 1; render(); };
+  $('fet').onchange = e => { UI.etapa = e.target.value; UI.pag = 1; render(); };
+  if ($('fprev')) $('fprev').onchange = e => { UI.prev = e.target.value; UI.pag = 1; render(); };
+  $('selAll').onchange = e => { sl.forEach(v => e.target.checked ? UI.sel.add(v.id) : UI.sel.delete(v.id)); render(); };
+  document.querySelectorAll('[data-ck]').forEach(c => c.onchange = () => { c.checked ? UI.sel.add(c.dataset.ck) : UI.sel.delete(c.dataset.ck); render(); });
+  document.querySelectorAll('tbody tr[data-id]').forEach(tr => tr.onclick = () => abrir(tr.dataset.id));
+  if ($('pgA')) { $('pgA').onclick = () => { UI.pag--; render(); }; $('pgS').onclick = () => { UI.pag++; render(); }; }
+}
+
+function opcionesPrev(sel, conVacio){
+  return (conVacio ? `<option value="">${conVacio}</option>` : '') +
+    PREV.filter(p => p.activo).map(p => `<option value="${p.id}" ${p.id === sel ? 'selected' : ''}>${esc(p.nombre)}${p.zona ? ' · ' + esc(p.zona) : ''}</option>`).join('');
+}
+function actionbar(){
+  const n = UI.sel.size, show = vista === 'asignar' && n > 0;
+  $('abar').classList.toggle('show', show);
+  if (!show) return;
+  $('abN').textContent = n + (n === 1 ? ' seleccionada' : ' seleccionadas');
+  const cur = $('abPrev').value;
+  $('abPrev').innerHTML = opcionesPrev(cur, '— no cambiar —');
+  $('abFecha').min = HOY;
+}
+$('abApl').onclick = () => {
+  const p = $('abPrev').value, f = $('abFecha').value;
+  if (!p && !f) return toast('Elegí un preventor o una fecha');
+  UI.sel.forEach(id => { if (p) ASIG[id] = p; if (f) PROG[id] = f; });
+  toast(`${UI.sel.size} visitas actualizadas`);
+  UI.sel.clear(); $('abFecha').value = ''; render();
+};
+$('abCan').onclick = () => { UI.sel.clear(); render(); };
+
+/* ---------- Panel de una visita ---------- */
+function abrir(id, foco){
+  const v = BYID()[id]; if (!v) return;
+  const d = DONE[id] || {};
+  const contacto = [v.responsable, v.telefono, v.email].filter(Boolean).join(' · ');
+  $('drawer').innerHTML = `
+    <header><button class="x" id="dX">×</button><h2>${esc(v.empleador)}</h2>
+      <div class="mini">CUIT ${esc(v.cuit)} · Estab ${esc(v.nroEstab)} · ${esc(v.loc)}</div></header>
+    <div class="body">
+      ${v.riesgoFallida ? `<div class="warnbox">⚠ <b>Posible fallida:</b> ${esc(v.riesgoFallida.motivo)}. Revisá las observaciones antes de mandar al preventor.</div>` : ''}
+      ${v.vencida ? `<div class="warnbox">⏰ Venció el ${dmy(v.fechaMax)}.</div>` : ''}
+      <details><summary>Datos de la visita</summary><div class="kv">
+        <b>Tareas</b><span>${esc(v.tar)}</span>
+        <b>Domicilio</b><span>${esc(v.establecimiento)} — ${esc(v.domicilio)}</span>
+        <b>Vence</b><span>${dmy(v.fechaMax)} · ${esc(v.planificacion)}</span>
+        ${contacto ? `<b>Contacto</b><span>${esc(contacto)}</span>` : ''}
+        ${v.textoObs ? `<b>Obs.</b><span>${esc(v.textoObs)}</span>` : ''}
+      </div></details>
+      <div class="steps">
+        <div class="st ${prevDe(v) ? 'done' : ''}"><h3><span class="num">1</span> Preventor</h3>
+          <select id="dPrev" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:9px">${opcionesPrev(prevDe(v), '— elegir preventor —')}</select>
+          <div class="mini" style="margin-top:6px">¿No está en la lista? <span class="link" id="dNuevoPrev">Agregar preventor</span></div></div>
+        <div class="st ${fprog(v) ? 'done' : ''}"><h3><span class="num">2</span> Fecha programada</h3>
+          <input type="date" id="dFecha" value="${esc(fprog(v))}" style="width:100%;border:1px solid var(--line);border-radius:8px;padding:9px"></div>
+        <div class="st ${hecha(v) ? 'done' : ''}" id="stPdf"><h3><span class="num">3</span> Resultado y PDF <span class="mini">(cuando ya se hizo)</span></h3>
+          <div class="drop" id="dDrop" style="padding:18px"><div>📄 <b id="dFileTxt">${d.archivo ? esc(d.archivo) : 'Arrastrá el PDF o tocá para elegirlo'}</b></div>
+            <div class="mini">Se detectan la fecha y el resultado automáticamente</div></div>
+          <div class="row2" style="margin-top:10px">
+            <div class="field"><label>Resultado</label><select id="dRes"><option value="">—</option><option ${d.res === 'Efectiva' ? 'selected' : ''}>Efectiva</option><option ${d.res === 'Fallida' ? 'selected' : ''}>Fallida</option></select></div>
+            <div class="field"><label>Fecha real</label><input type="date" id="dReal" max="${HOY}" value="${esc(d.fecha || '')}"></div>
+          </div></div>
+      </div>
+    </div>
+    <footer><button class="btn sec" id="dCan">Cancelar</button><button class="btn" id="dOk">Guardar</button></footer>`;
+  let archivo = d.archivo || '';
+  const pick = () => { $('filePick').onchange = e => { const f = e.target.files[0]; if (f) setFile(f.name); e.target.value = ''; }; $('filePick').multiple = false; $('filePick').click(); };
+  const setFile = name => { archivo = name; $('dFileTxt').textContent = name; if (!$('dRes').value) $('dRes').value = 'Efectiva'; if (!$('dReal').value) $('dReal').value = fprog(v) && fprog(v) <= HOY ? fprog(v) : HOY; };
+  $('dDrop').onclick = pick;
+  dnd($('dDrop'), files => files[0] && setFile(files[0].name));
+  $('dNuevoPrev').onclick = () => { const nom = prompt('Nombre del preventor'); if (nom) { const p = { id: 'p' + Date.now(), nombre: nom.trim(), zona: '', tel: '', activo: true }; PREV.push(p); $('dPrev').innerHTML = opcionesPrev(p.id, '— elegir preventor —'); } };
+  const cerrar = () => { $('drawer').classList.remove('show'); $('shade').classList.remove('show'); };
+  $('dX').onclick = $('dCan').onclick = $('shade').onclick = cerrar;
+  $('dOk').onclick = () => {
+    const p = $('dPrev').value, f = $('dFecha').value, r = $('dRes').value, fr = $('dReal').value;
+    if (archivo && (!r || !fr)) return toast('Falta el resultado o la fecha real');
+    if (r && !archivo) return toast('Para cerrar la visita hace falta el PDF');
+    if (p) ASIG[id] = p; else delete ASIG[id];
+    if (f) PROG[id] = f; else delete PROG[id];
+    if (archivo && r) DONE[id] = { res: r, fecha: fr, archivo };
+    cerrar(); toast(archivo && r ? 'Visita realizada ✔ suma a la meta' : 'Guardado'); render();
+  };
+  $('drawer').classList.add('show'); $('shade').classList.add('show');
+  if (foco === 'pdf') $('stPdf').scrollIntoView();
+}
+
+function dnd(el, cb){
+  el.ondragover = e => { e.preventDefault(); el.classList.add('over'); };
+  el.ondragleave = () => el.classList.remove('over');
+  el.ondrop = e => { e.preventDefault(); el.classList.remove('over'); cb([...e.dataTransfer.files].filter(f => /\.pdf$/i.test(f.name))); };
+}
+
+/* ---------- 3. SUBIR PDFs ---------- */
+let LOTE = [];
+function vSubir(){
+  const progs = V.filter(v => abierta(v) && fprog(v)).sort((a, b) => fprog(a).localeCompare(fprog(b)));
+  const finSem = new Date(Date.now() + 6 * 864e5).toISOString().slice(0, 10);
+  const grupos = [
+    ['Ya pasó la fecha: falta el PDF', progs.filter(v => fprog(v) < HOY)],
+    ['Hoy', progs.filter(v => fprog(v) === HOY)],
+    ['Próximos 7 días', progs.filter(v => fprog(v) > HOY && fprog(v) <= finSem)],
+    ['Más adelante', progs.filter(v => fprog(v) > finSem)]
+  ].filter(g => g[1].length);
+  const B = BYID();
+  $('main').innerHTML = `
+    <h1>Subir PDFs</h1><p class="lead">Arrastrá todos los PDFs juntos: la app reconoce a qué visita corresponde cada uno. Revisás y confirmás.</p>
+    <div class="card">
+      <div class="drop" id="drop"><div class="ic">⬆</div><h3>Arrastrá los PDFs acá</h3><div class="mini">o tocá para elegirlos · se leen CUIT, establecimiento, fecha y resultado</div></div>
+      ${LOTE.length ? `
+        <div class="grp">Revisá antes de confirmar (${LOTE.length})</div>
+        <table><thead><tr><th>Archivo</th><th>Visita detectada</th><th>Resultado</th><th>Fecha real</th><th></th></tr></thead><tbody>
+        ${LOTE.map((l, i) => `<tr style="cursor:default"><td class="clip">📄 ${esc(l.nombre)}</td>
+          <td>${l.id ? `<b>${esc(B[l.id].empleador)}</b><div class="mini">CUIT ${esc(B[l.id].cuit)} · Estab ${esc(B[l.id].nroEstab)}</div>` :
+            `<select data-lv="${i}" style="border:1px solid #FCA5A5;border-radius:8px;padding:6px;max-width:260px"><option value="">⚠ No se reconoció: elegir visita</option>${progs.map(v => `<option value="${esc(v.id)}">${esc(v.empleador)} · ${esc(v.cuit)}</option>`).join('')}</select>`}</td>
+          <td><select data-lr="${i}" style="border:1px solid var(--line);border-radius:8px;padding:6px"><option ${l.res === 'Efectiva' ? 'selected' : ''}>Efectiva</option><option ${l.res === 'Fallida' ? 'selected' : ''}>Fallida</option></select></td>
+          <td><input type="date" data-lf="${i}" value="${l.fecha}" max="${HOY}" style="border:1px solid var(--line);border-radius:8px;padding:6px"></td>
+          <td><button class="btn sec sm" data-lx="${i}">Quitar</button></td></tr>`).join('')}
+        </tbody></table>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:12px"><button class="btn sec" id="lCan">Descartar</button><button class="btn ok" id="lOk">Confirmar ${LOTE.filter(l => l.id).length} PDFs</button></div>` : ''}
+    </div>
+    <div class="card">
+      <b>Visitas programadas que esperan su PDF</b> <span class="mini">· ${fmt(progs.length)}</span>
+      ${grupos.map(([t, arr]) => `<div class="grp">${t} · ${arr.length}</div>
+        <table><tbody>${arr.map(v => `<tr data-id="${esc(v.id)}">
+          <td style="width:110px"><b>${dmy(fprog(v))}</b></td>
+          <td><div class="emp">${esc(v.empleador)}</div><div class="mini">${esc(v.loc)} · ${esc(nomPrev(prevDe(v)) || 'sin preventor')}</div></td>
+          <td class="clip" style="max-width:240px">${esc(v.tar)}</td>
+          <td style="text-align:right"><button class="btn sm" data-up="${esc(v.id)}">📄 Subir PDF</button></td></tr>`).join('')}</tbody></table>`).join('')
+        || `<div class="empty">No hay visitas programadas esperando PDF.<br>Programalas en <span class="link" id="goAsig">Asignar y programar</span>.</div>`}
+    </div>`;
+  const drop = $('drop');
+  const agregar = files => {
+    files.forEach(f => {
+      const cuit = (f.name.match(/\d{11}/) || [])[0];
+      const v = cuit && progs.find(x => x.cuit === cuit);
+      LOTE.push({ nombre: f.name, id: v ? v.id : '', res: /fallid/i.test(f.name) ? 'Fallida' : 'Efectiva', fecha: v && fprog(v) <= HOY ? fprog(v) : HOY });
+    });
+    render();
+  };
+  drop.onclick = () => { $('filePick').multiple = true; $('filePick').onchange = e => { agregar([...e.target.files]); e.target.value = ''; }; $('filePick').click(); };
+  dnd(drop, agregar);
+  document.querySelectorAll('[data-lv]').forEach(s => s.onchange = () => { LOTE[s.dataset.lv].id = s.value; render(); });
+  document.querySelectorAll('[data-lr]').forEach(s => s.onchange = () => LOTE[s.dataset.lr].res = s.value);
+  document.querySelectorAll('[data-lf]').forEach(s => s.onchange = () => LOTE[s.dataset.lf].fecha = s.value);
+  document.querySelectorAll('[data-lx]').forEach(b => b.onclick = () => { LOTE.splice(+b.dataset.lx, 1); render(); });
+  if ($('lCan')) $('lCan').onclick = () => { LOTE = []; render(); };
+  if ($('lOk')) $('lOk').onclick = () => { const ok = LOTE.filter(l => l.id); ok.forEach(l => DONE[l.id] = { res: l.res, fecha: l.fecha, archivo: l.nombre }); LOTE = LOTE.filter(l => !l.id); toast(ok.length + ' visitas realizadas ✔'); render(); };
+  document.querySelectorAll('[data-up]').forEach(b => b.onclick = e => { e.stopPropagation(); abrir(b.dataset.up, 'pdf'); });
+  document.querySelectorAll('.card tbody tr[data-id]').forEach(tr => tr.onclick = () => abrir(tr.dataset.id, 'pdf'));
+  if ($('goAsig')) $('goAsig').onclick = () => { vista = 'asignar'; UI.sub = V.some(v => abierta(v) && prevDe(v) && !fprog(v)) ? 'sin_programar' : 'sin_asignar'; render(); };
+}
+
+/* ---------- 4. REALIZADAS ---------- */
+function vRealizadas(){
+  const arr = V.filter(hecha).map(v => ({ v, d: DONE[v.id] || { res: v.resultadoActual, fecha: v.fechaReal, url: (C.ultimoIntento(v.intentos) || {}).adjunto } }))
+    .filter(x => !UI.rmes || x.d.fecha.slice(0, 7) === UI.rmes)
+    .sort((a, b) => b.d.fecha.localeCompare(a.d.fecha));
+  const meses = [['', 'Todo el período'], ['2026-12', 'Dic-26'], ['2027-01', 'Ene-27'], ['2027-02', 'Feb-27'], ['2027-03', 'Mar-27'], ['2027-04', 'Abr-27']];
+  $('main').innerHTML = `
+    <h1>Realizadas</h1><p class="lead">Visitas con PDF desde el 01/12. Son las que suman a la meta.</p>
+    <div class="chips">${meses.map(([k, l]) => `<button class="chip ${UI.rmes === k ? 'on' : ''}" data-m="${k}">${l}</button>`).join('')}</div>
+    <div class="card" style="padding:0;overflow:clip"><table>
+      <thead><tr><th>Fecha</th><th>Empresa</th><th>Preventor</th><th>Resultado</th><th>PDF</th></tr></thead>
+      <tbody>${arr.map(({ v, d }) => `<tr data-id="${esc(v.id)}"><td>${dmy(d.fecha)}</td>
+        <td><div class="emp">${esc(v.empleador)}</div><div class="mini">${esc(v.loc)} · Estab ${esc(v.nroEstab)}</div></td>
+        <td>${esc(nomPrev(prevDe(v))) || '<span class="mini">—</span>'}</td>
+        <td><span class="pill ${d.res === 'Efectiva' ? 'p-ok' : 'p-bad'}">${esc(d.res)}</span></td>
+        <td>${d.url ? `<a href="${esc(d.url)}" target="_blank" onclick="event.stopPropagation()">Ver ↗</a>` : esc(d.archivo || '')}</td></tr>`).join('')
+        || '<tr><td colspan="5" class="empty">Todavía no hay realizadas en este período.</td></tr>'}</tbody></table></div>`;
+  document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { UI.rmes = b.dataset.m; render(); });
+  document.querySelectorAll('tbody tr[data-id]').forEach(tr => tr.onclick = () => abrir(tr.dataset.id));
+}
+
+/* ---------- PREVENTORES (ABM) ---------- */
+let editPrev = null;
+function vPreventores(){
+  const ab = V.filter(abierta);
+  const cuenta = id => ({ asig: ab.filter(v => prevDe(v) === id).length, prog: ab.filter(v => prevDe(v) === id && fprog(v)).length, real: V.filter(v => hecha(v) && prevDe(v) === id).length });
+  const e = editPrev ? PREV.find(p => p.id === editPrev) : null;
+  $('main').innerHTML = `
+    <h1>Preventores</h1><p class="lead">Lista de preventores de la consultora para asignar visitas. No modifica la planilla de IAPSER.</p>
+    <div class="card">
+      <b>${e ? 'Editar preventor' : 'Agregar preventor'}</b>
+      <div class="filters" style="margin-top:10px">
+        <input id="pNom" placeholder="Nombre y apellido *" value="${esc(e ? e.nombre : '')}" style="flex:2">
+        <input id="pZona" placeholder="Zona / ámbito (ej.: Santa Fe)" value="${esc(e ? e.zona : '')}" style="flex:1">
+        <input id="pTel" placeholder="Teléfono o email" value="${esc(e ? e.tel : '')}" style="flex:1">
+        <button class="btn" id="pOk">${e ? 'Guardar cambios' : '+ Agregar'}</button>
+        ${e ? '<button class="btn sec" id="pCan">Cancelar</button>' : ''}
+      </div>
+    </div>
+    <div class="card" style="padding:0;overflow:clip"><table>
+      <thead><tr><th>Preventor</th><th>Zona</th><th>Contacto</th><th>Asignadas</th><th>Programadas</th><th>Realizadas</th><th>Estado</th><th></th></tr></thead>
+      <tbody>${PREV.map(p => { const c = cuenta(p.id); return `<tr style="cursor:default;${p.activo ? '' : 'opacity:.5'}">
+        <td class="emp">${esc(p.nombre)}</td><td>${esc(p.zona)}</td><td>${esc(p.tel)}</td>
+        <td>${c.asig}</td><td>${c.prog}</td><td>${c.real}</td>
+        <td><span class="pill ${p.activo ? 'p-ok' : 'p-gray'}">${p.activo ? 'Activo' : 'Inactivo'}</span></td>
+        <td style="text-align:right;white-space:nowrap"><button class="btn sec sm" data-pe="${p.id}">Editar</button>
+          <button class="btn sec sm" data-pa="${p.id}">${p.activo ? 'Desactivar' : 'Activar'}</button>
+          ${(c.asig || c.real) ? '' : `<button class="btn sec sm" data-pd="${p.id}">Borrar</button>`}</td></tr>`; }).join('')
+        || '<tr><td colspan="8" class="empty">Todavía no hay preventores cargados.</td></tr>'}</tbody></table></div>
+    <p class="mini">Desactivar lo saca de la lista para asignar pero conserva su historial. Solo se puede borrar si no tiene visitas asignadas.</p>`;
+  $('pOk').onclick = () => {
+    const nom = $('pNom').value.trim(); if (!nom) return toast('Falta el nombre');
+    if (e) Object.assign(e, { nombre: nom, zona: $('pZona').value.trim(), tel: $('pTel').value.trim() });
+    else PREV.push({ id: 'p' + Date.now(), nombre: nom, zona: $('pZona').value.trim(), tel: $('pTel').value.trim(), activo: true });
+    editPrev = null; toast('Preventor guardado'); render();
+  };
+  if ($('pCan')) $('pCan').onclick = () => { editPrev = null; render(); };
+  document.querySelectorAll('[data-pe]').forEach(b => b.onclick = () => { editPrev = b.dataset.pe; render(); });
+  document.querySelectorAll('[data-pa]').forEach(b => b.onclick = () => { const p = PREV.find(x => x.id === b.dataset.pa); p.activo = !p.activo; render(); });
+  document.querySelectorAll('[data-pd]').forEach(b => b.onclick = () => { PREV = PREV.filter(x => x.id !== b.dataset.pd); render(); });
+}
+
+function vOtra(){
+  $('main').innerHTML = `<h1>${esc(otraT)}</h1><div class="card empty">Esta vista se mantiene como está hoy en la app.<br>Solo se movió al menú <b>Más</b> para despejar el menú principal.</div>`;
+}
+
+render();
+// Trae los intentos reales (solo lectura) para que Meta y Realizadas muestren datos actuales
+const URL_WA = load('SEG_URL_V1', '') || 'https://script.google.com/macros/s/AKfycbw8JBrmXonEGfn0ypWzXRaVrzuPdi8CNN4sqRVtOFvWpKvu1Jeq5_IRyPXN84lX8xqilQ/exec';
+fetch(URL_WA + '?action=getState').then(r => r.json()).then(r => {
+  if (r && r.ok) { INTENTOS = Object.assign({}, INTENTOS, r.intentos); armar(); render(); }
+}).catch(() => {});
+})();
+</script>
+</body>
+</html>

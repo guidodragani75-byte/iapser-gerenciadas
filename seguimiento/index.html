@@ -433,6 +433,7 @@
   </div>
   <div class="mb">
     <div id="masivaMotorBadge" class="info-box" style="margin-top:0">Motor de detección: verificando…</div>
+    <div id="masivaEstadoBanner" class="val-box" style="display:none;margin-top:0"></div>
     <div class="split-preview">
       <div>
         <div class="dropzone" id="dropMasiva" onclick="document.getElementById('inMasiva').click()">
@@ -518,15 +519,24 @@
       </div>
       <div style="min-width:155px">
         <label style="margin-top:0">Fecha de la nota</label>
-        <input type="date" id="notaFecha" onchange="App.actualizarVistaNota()">
+        <input type="date" id="notaFecha" onchange="App.actualizarVistaNota(true)">
       </div>
       <label style="display:flex;align-items:center;gap:6px;margin:0 0 8px 4px;font-weight:600;cursor:pointer;white-space:nowrap">
-        <input type="checkbox" id="notaFirma" checked onchange="App.actualizarVistaNota()" style="width:auto;margin:0">
+        <input type="checkbox" id="notaFirma" checked onchange="App.actualizarVistaNota(true)" style="width:auto;margin:0">
         Incluir firma
       </label>
     </div>
     <div id="notaKpis" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px"></div>
-    <iframe id="notaPreview" title="Vista previa de Nota de Gestión" style="width:100%;height:52vh;border:1px solid #cbd5e1;border-radius:8px;background:#fff"></iframe>
+    <details style="margin-bottom:10px;border:1px solid #e2e8f0;border-radius:8px;padding:8px 10px;background:#f8fafc">
+      <summary style="cursor:pointer;font-weight:600;font-size:12.5px;color:var(--teal)">✏️ Editar texto de la carta (autogenerado con los números del período)</summary>
+      <div style="margin-top:8px">
+        <textarea id="notaTexto" rows="7" oninput="App.actualizarVistaNota(true)" style="width:100%;font-family:inherit;font-size:12.5px;line-height:1.45;padding:8px;border:1px solid #cbd5e1;border-radius:6px;resize:vertical"></textarea>
+        <div style="display:flex;justify-content:flex-end;margin-top:6px">
+          <button type="button" class="btn sec sm" onclick="App.restaurarTextoNota()">↺ Restaurar texto automático</button>
+        </div>
+      </div>
+    </details>
+    <iframe id="notaPreview" title="Vista previa de Nota de Gestión" style="width:100%;height:48vh;border:1px solid #cbd5e1;border-radius:8px;background:#fff"></iframe>
   </div>
   <div class="mf">
     <span class="note" id="notaResumen" style="margin-right:auto"></span>
@@ -549,9 +559,9 @@
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script src="core.js?v=20261217-1"></script>
 <script src="ocr.js?v=20261217-3"></script>
-<script src="datos.js?v=20261217-1"></script>
-<script src="nota_assets.js?v=20261217-2"></script>
-<script src="nota.js?v=20261217-2"></script>
-<script src="app.js?v=20261217-3"></script>
+<script src="datos.js?v=20261217-3"></script>
+<script src="nota_assets.js?v=20261217-3"></script>
+<script src="nota.js?v=20261217-3"></script>
+<script src="app.js?v=20261217-4"></script>
 </body>
 </html>

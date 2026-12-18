@@ -116,7 +116,7 @@
       const cuit = String(h.cuit || '').trim();
       const nroEstab = String(h.nroEstabIntercambio || h.nroEstab || '').trim();
       const match = porCE[cuit + '|' + nroEstab] || null;
-      let amb = match ? C.normAmbito(match.ambito || match.provincia) : '';
+      let amb = (h.provincia && C.normAmbito(h.provincia)) || (match ? C.normAmbito(match.ambito || match.provincia) : '');
       if (!amb && h.localidad) amb = porLoc[C.sinTildes(h.localidad).toLowerCase().trim()] || '';
       if (!amb && porC[cuit] && porC[cuit].size === 1) amb = Array.from(porC[cuit])[0];
       const tieneDoc = /^https?:\/\//i.test(String(h.documentoAdjunto || '').trim());
@@ -2073,7 +2073,8 @@
       desde: $('notaDesde') ? $('notaDesde').value : '',
       hasta: $('notaHasta') ? $('notaHasta').value : '',
       fechaISO: ($('notaFecha') && $('notaFecha').value) ? $('notaFecha').value : C.hoyISO(),
-      incluirFirma: $('notaFirma') ? $('notaFirma').checked : true
+      incluirFirma: $('notaFirma') ? $('notaFirma').checked : true,
+      textoPersonalizado: $('notaTexto') ? $('notaTexto').value : ''
     };
   }
 
@@ -2097,16 +2098,20 @@
     if ($('notaFecha') && !$('notaFecha').value) $('notaFecha').value = C.hoyISO();
     if ($('notaDesde') && !$('notaDesde').value) $('notaDesde').value = C.hoyISO().slice(0, 8) + '01';
     if ($('notaHasta') && !$('notaHasta').value) $('notaHasta').value = C.hoyISO();
-    actualizarVistaNota();
+    actualizarVistaNota(false);
     $('dlgNota').showModal();
   }
 
-  function actualizarVistaNota() {
+  function actualizarVistaNota(mantenerTexto) {
     const N = window.SegNota;
     if (!N) return;
     const opts = opcionesNotaActuales();
     if ($('notaRangoWrap')) $('notaRangoWrap').style.display = opts.modo === 'rango' ? 'flex' : 'none';
     const items = N.filtrarPorPeriodo(NOTA_CACHE, opts);
+    if (!mantenerTexto && $('notaTexto')) {
+      $('notaTexto').value = N.generarTextoCuerpo(items, opts);
+      opts.textoPersonalizado = $('notaTexto').value;
+    }
     const m = N.calcularMetricas(items);
     if ($('notaKpis')) {
       $('notaKpis').innerHTML =
@@ -2123,6 +2128,10 @@
     if ($('btnImprimirNota')) $('btnImprimirNota').disabled = m.total === 0;
     const frame = $('notaPreview');
     if (frame) frame.srcdoc = N.generarHTML(items, Object.assign({}, opts, { paraImprimir: false }));
+  }
+
+  function restaurarTextoNota() {
+    actualizarVistaNota(false);
   }
 
   function imprimirNota() {
@@ -2448,6 +2457,7 @@
   let previewUid = '';
   let renderedPreviewUid = '';
   let dropBound = false;
+  let masivaAviso = null;
 
   function renderPreviewMasiva(force) {
     const it = LOTE.find(x => x.uid === previewUid && x.blobUrl);
@@ -2530,6 +2540,7 @@
   }
 
   function abrirMasiva() {
+    masivaAviso = null;
     if (!dropBound) {
       const dz = $('dropMasiva');
       ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('over'); }));
@@ -2546,6 +2557,7 @@
 
   async function agregarArchivosMasiva(fileList) {
     if (!$('dlgMasiva').open) abrirMasiva();
+    masivaAviso = null;
     const files = Array.from(fileList || []);
     const nuevos = [];
     files.forEach(file => {
@@ -2595,12 +2607,34 @@
     }
   }
 
+  function renderMasivaBanner() {
+    const banner = $('masivaEstadoBanner');
+    if (!banner) return;
+    if (!masivaAviso) {
+      banner.style.display = 'none';
+      banner.innerHTML = '';
+      return;
+    }
+    banner.className = 'val-box ' + masivaAviso.tipo;
+    banner.style.display = 'flex';
+    banner.style.justifyContent = 'space-between';
+    banner.style.alignItems = 'center';
+    banner.style.gap = '10px';
+    banner.style.flexWrap = 'wrap';
+    const acciones = masivaAviso.tipo === 'ok'
+      ? `<div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn sec sm" onclick="App.limpiarMasiva()">Limpiar y subir más</button><button type="button" class="btn sm" onclick="dlgMasiva.close()">Cerrar</button></div>`
+      : '';
+    banner.innerHTML = `<div><strong>${esc(masivaAviso.titulo)}</strong>${masivaAviso.detalle ? `<div class="note" style="margin-top:2px">${esc(masivaAviso.detalle)}</div>` : ''}</div>${acciones}`;
+  }
+
   function renderMasiva() {
+    renderMasivaBanner();
     const el = $('masivaLista');
     if (!LOTE.length) {
       el.innerHTML = '<p class="note" style="margin-top:12px">Todavía no agregaste PDFs al lote.</p>';
       $('masivaResumen').textContent = '0 archivos en cola';
       $('btnSubirLote').disabled = true;
+      $('btnSubirLote').textContent = 'Confirmar y Subir Lote';
       return;
     }
     el.innerHTML = LOTE.map(it => {
@@ -2620,12 +2654,12 @@
       return `<div class="bitem ${cls}" data-uid="${it.uid}">
         <div class="bitem-head">
           <div style="cursor:pointer" onclick="App.verPdfLote('${it.uid}')"><strong>📄 ${esc(it.nombre)}</strong> ${it.cuit ? `<span class="note">CUIT: ${esc(it.cuit)}${tieneEstab ? ' · CI ' + esc(it.nroEstab) : ''}</span>` : ''}</div>
-          <div>${badge} <button type="button" class="btn sec sm" onclick="App.verPdfLote('${it.uid}')">👁 Ver</button> <button type="button" class="btn sec sm" ${dis} onclick="App.quitarLote('${it.uid}')">✕</button></div>
+          <div>${badge} <button type="button" class="btn sec sm" onclick="App.verPdfLote('${it.uid}')">👁 Ver</button>${it.status === 'subido' && it.adjunto ? ` <a class="btn sec sm" href="${esc(it.adjunto)}" target="_blank" rel="noopener">Drive ↗</a>` : ''} <button type="button" class="btn sec sm" ${dis} onclick="App.quitarLote('${it.uid}')">✕</button></div>
         </div>
         ${it.error && it.status !== 'subido' ? `<div class="venc" style="font-size:12px;margin-bottom:6px">${esc(it.error)}</div>` : ''}
         <div class="row2">
           <div><label>Razón Social / Empresa</label><input type="search" list="dlEmpresasMasiva" data-emp-uid="${it.uid}" ${dis} value="${esc(it.empresaTxt || '')}" placeholder="Tipeá razón social o CUIT…" oninput="App.updLote('${it.uid}','empresa',this.value)"></div>
-          <div><label data-estab-lbl="${it.uid}">Establecimiento / CI${it.cuitSel ? ' (' + ops.length + ')' : ''}</label>
+          <div><label data-estab-lbl="${it.uid}">Establecimiento / CI${it.cuitSel ? ' (' + ops.length + (ops.length === 1 ? ' visita' : ' visitas') + ')' : ''}</label>
             <select data-estab-sel="${it.uid}" ${dis || !it.cuitSel ? 'disabled' : ''} onchange="App.updLote('${it.uid}','visitaId',this.value)">${it.cuitSel ? opcionesHtmlEstabMasiva(ops, it.visitaId) : '<option value="">— Elegí primero una empresa —</option>'}</select></div>
         </div>
         <div class="row3">
@@ -2639,8 +2673,10 @@
 
     const listos = LOTE.filter(x => x.status === 'listo');
     const subidos = LOTE.filter(x => x.status === 'subido').length;
+    const subiendo = LOTE.some(x => x.status === 'subiendo');
     $('masivaResumen').textContent = `${LOTE.length} archivo(s) · ${listos.length} listo(s) para subir` + (subidos ? ` · ${subidos} subido(s)` : '');
     $('btnSubirLote').disabled = listos.length === 0 || LOTE.some(x => x.status === 'analizando' || x.status === 'subiendo');
+    $('btnSubirLote').textContent = subiendo ? 'Subiendo…' : (listos.length === 0 && subidos > 0 ? '✓ Lote subido' : 'Confirmar y Subir Lote');
   }
 
   function updLote(uid, k, val) {
@@ -2664,7 +2700,7 @@
         it.visitaId = elegido ? elegido.id : '';
         const lbl = document.querySelector(`[data-estab-lbl="${uid}"]`);
         const sel = document.querySelector(`[data-estab-sel="${uid}"]`);
-        if (lbl) lbl.textContent = 'Establecimiento / CI' + (nuevoCuit ? ' (' + ops.length + ')' : '');
+        if (lbl) lbl.textContent = 'Establecimiento / CI' + (nuevoCuit ? ' (' + ops.length + (ops.length === 1 ? ' visita' : ' visitas') + ')' : '');
         if (sel) {
           sel.disabled = !nuevoCuit;
           sel.innerHTML = nuevoCuit ? opcionesHtmlEstabMasiva(ops, it.visitaId) : '<option value="">— Elegí primero una empresa —</option>';
@@ -2691,7 +2727,7 @@
   }
   function limpiarMasiva() {
     LOTE.forEach(it => { if (it.blobUrl) URL.revokeObjectURL(it.blobUrl); });
-    LOTE = []; previewUid = '';
+    LOTE = []; previewUid = ''; masivaAviso = null;
     renderMasiva();
     renderPreviewMasiva(true);
   }
@@ -2699,11 +2735,14 @@
   async function confirmarLote() {
     const pendientes = LOTE.filter(x => x.status === 'listo');
     if (!pendientes.length) return;
+    masivaAviso = null;
+    let okCount = 0, errCount = 0;
     $('btnSubirLote').disabled = true;
+    $('btnSubirLote').textContent = 'Subiendo…';
     const usuario = load(LS_USER, '');
     for (const it of pendientes) {
       const v = VISITAS.find(x => x.id === it.visitaId);
-      if (!v) { it.error = 'Seleccioná una visita destino'; continue; }
+      if (!v) { it.error = 'Seleccioná una visita destino'; errCount++; continue; }
       const nro = intentoEditable(v).n;
       const nuevo = {
         n: nro, fechaAgendada: (intentoEditable(v).fechaAgendada || ''),
@@ -2713,22 +2752,46 @@
         adjunto: '', cargadoPor: usuario, ts: new Date().toISOString(), adjuntoPendiente: true
       };
       const errs = C.validarIntento(nuevo);
-      if (errs.length) { it.error = errs.join(' · '); continue; }
+      if (errs.length) { it.error = errs.join(' · '); errCount++; continue; }
       it.status = 'subiendo'; it.error = ''; renderMasiva();
       try {
         const guardado = Object.assign({}, nuevo); delete guardado.adjuntoPendiente;
         const r = await post({ action: 'saveIntento', id: v.id, intento: guardado, pdfBase64: it.base64, nombreArchivo: nombrePDF(v.id, guardado) });
-        if (!r || !r.ok) { it.status = 'listo'; it.error = (r && r.error) || 'Error del backend'; renderMasiva(); continue; }
+        if (!r || !r.ok) { it.status = 'listo'; it.error = (r && r.error) || 'Error del backend'; errCount++; renderMasiva(); continue; }
         guardado.adjunto = r.adjunto || '';
         const lista = (INTENTOS[v.id] || []).filter(x => x.n !== guardado.n); lista.push(guardado); lista.sort((a, b) => a.n - b.n);
         INTENTOS[v.id] = lista; save(LS_INT, INTENTOS);
+        it.adjunto = guardado.adjunto;
         it.status = 'subido';
+        okCount++;
       } catch (e) {
         it.status = 'listo'; it.error = 'Sin conexión con el servidor';
+        errCount++;
       }
       recalcular(); renderMasiva();
     }
-    render();
+    if (okCount > 0 && errCount === 0) {
+      masivaAviso = {
+        tipo: 'ok',
+        titulo: `✓ ${okCount === 1 ? '1 archivo guardado y subido correctamente' : okCount + ' archivos guardados y subidos correctamente'}`,
+        detalle: 'El PDF quedó en Drive y el intento quedó registrado en Google Sheets (Seguimiento_Intentos).'
+      };
+    } else if (okCount > 0 && errCount > 0) {
+      masivaAviso = {
+        tipo: 'warn',
+        titulo: `Se subieron ${okCount} archivo(s) y ${errCount} tuvieron error`,
+        detalle: 'Revisá las tarjetas marcadas en rojo y volvé a confirmar.'
+      };
+    } else if (errCount > 0) {
+      masivaAviso = {
+        tipo: 'bad',
+        titulo: `No se pudo subir ningún archivo (${errCount} con error)`,
+        detalle: 'Revisá los campos o el mensaje marcado en rojo y volvé a intentar.'
+      };
+    }
+    recalcular(); renderMasiva(); render();
+    const mb = document.querySelector('#dlgMasiva .mb');
+    if (mb) mb.scrollTop = 0;
   }
 
   /* ---------- ACTUALIZAR PADRÓN (.XLSX / .CSV) + VALIDADOR DE COLUMNAS ---------- */
@@ -3923,7 +3986,7 @@
     abmPag(d) { ABM_F.pagina = Math.max(1, ABM_F.pagina + d); renderHistorialABM(); },
     abmLimpiar() { Object.assign(ABM_F, { lote: '', tipo: '', ambito: '', meses: [], q: '', pagina: 1 }); renderHistorialABM(); },
     exportarHistorialABM,
-    abrirNota, actualizarVistaNota, imprimirNota,
+    abrirNota, actualizarVistaNota, restaurarTextoNota, imprimirNota,
     sincronizar, abrirConfig, guardarConfig, exportar,
     _estado: () => ({ VISITAS, BAJAS_DISCONTINUADAS, ORIGINALES_MODIFICADAS, INTENTOS, COLA, LOTE, PADRON_LOCAL, PADRON_UI, ABM_LOCAL, ULTIMO_LOTE_ABM, PREVENTORES, ASIG, OP, geminiActivo, F, LOG, ABM_F, vista, subTab })
   };
